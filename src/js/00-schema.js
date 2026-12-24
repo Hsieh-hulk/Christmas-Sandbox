@@ -53,7 +53,7 @@
       meta: {
         format: FORMAT_ID,
         version: SCHEMA_VERSION,
-        appPhase: phase || 1,
+        appPhase: phase || 3,
         createdAt: now,
         updatedAt: now
       },
