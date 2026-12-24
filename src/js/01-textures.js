@@ -542,14 +542,14 @@
 
   function createWindowGlassMaterial(tintHex) {
     const mat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(tintHex || '#ffdca8'),
-      emissive: new THREE.Color('#ffae42'),
-      emissiveIntensity: currentIsNight ? 1.55 : 0.16,
-      roughness: 0.12,
-      metalness: 0.05,
-      clearcoat: 0.9,
+      color: new THREE.Color(tintHex || '#ffbe66'),
+      emissive: new THREE.Color('#ff8c1a'),
+      emissiveIntensity: currentIsNight ? 1.25 : 0.14,
+      roughness: 0.14,
+      metalness: 0.04,
+      clearcoat: 0.85,
       transparent: true,
-      opacity: 0.92
+      opacity: 0.94
     });
     windowGlassMats.push(mat);
     return mat;
@@ -558,7 +558,8 @@
   function setNightGlow(isNight) {
     currentIsNight = !!isNight;
     for (let i = 0; i < windowGlassMats.length; i++) {
-      windowGlassMats[i].emissiveIntensity = currentIsNight ? 1.65 : 0.16;
+      windowGlassMats[i].emissiveIntensity = currentIsNight ? 1.25 : 0.14;
+      windowGlassMats[i].color.set(currentIsNight ? '#ffa834' : '#ffdca8');
     }
   }
 

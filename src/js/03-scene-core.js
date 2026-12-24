@@ -104,22 +104,30 @@
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0xf4e8dc, 0.014);
 
-    // Subtle procedural environment map so metallic/glass/icing materials look genuinely luminous!
+    // Procedural environment maps for crisp Day vs magical Night IBL!
+    let dayEnvTex = null;
+    let nightEnvTex = null;
     try {
       const pmrem = new THREE.PMREMGenerator(renderer);
-      const envScene = new THREE.Scene();
-      const envGeo = new THREE.SphereGeometry(20, 16, 12);
-      const envMat = new THREE.MeshBasicMaterial({ color: 0xfff5e8, side: THREE.BackSide });
-      envScene.add(new THREE.Mesh(envGeo, envMat));
-      const warmPanel = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ color: 0xffdfb8 }));
-      warmPanel.position.set(10, 12, 8);
-      warmPanel.lookAt(0, 0, 0);
-      envScene.add(warmPanel);
-      const coolPanel = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ color: 0xc2e2ff }));
-      coolPanel.position.set(-12, 10, -8);
-      coolPanel.lookAt(0, 0, 0);
-      envScene.add(coolPanel);
-      scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+      const makeEnv = function (bgHex, warmHex, coolHex) {
+        const es = new THREE.Scene();
+        es.add(new THREE.Mesh(
+          new THREE.SphereGeometry(20, 16, 12),
+          new THREE.MeshBasicMaterial({ color: bgHex, side: THREE.BackSide })
+        ));
+        const wp = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ color: warmHex }));
+        wp.position.set(10, 12, 8);
+        wp.lookAt(0, 0, 0);
+        es.add(wp);
+        const cp = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ color: coolHex }));
+        cp.position.set(-12, 10, -8);
+        cp.lookAt(0, 0, 0);
+        es.add(cp);
+        return pmrem.fromScene(es, 0.04).texture;
+      };
+      dayEnvTex = makeEnv(0xeef4fa, 0xffdfb8, 0xb8dcff);
+      nightEnvTex = makeEnv(0x101c36, 0x3b2c44, 0x162d52);
+      scene.environment = dayEnvTex;
       pmrem.dispose();
     } catch (e) {
       // Safe fallback without PMREM
@@ -389,10 +397,13 @@
       fillLight.color.setHex(cfg.fillColor);
       fillLight.intensity = cfg.fillIntensity;
 
-      starMat.opacity = isNight ? 0.88 : 0.0;
-      moonMesh.material.opacity = isNight ? 0.92 : 0.0;
-      nightWarmGlow.intensity = isNight ? 0.65 : 0.0;
-      renderer.toneMappingExposure = isNight ? 1.18 : 1.06;
+      starMat.opacity = isNight ? 0.92 : 0.0;
+      moonMesh.material.opacity = isNight ? 0.94 : 0.0;
+      nightWarmGlow.intensity = isNight ? 0.85 : 0.0;
+      renderer.toneMappingExposure = isNight ? 1.02 : 1.04;
+      if (dayEnvTex && nightEnvTex) {
+        scene.environment = isNight ? nightEnvTex : dayEnvTex;
+      }
 
       global.SandboxTextures.setNightGlow(isNight);
 

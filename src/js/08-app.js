@@ -158,7 +158,7 @@
         treeHeight: 2.8,
         treeWidth: 1.0,
         treeStyle: 'green',
-        lightColor: '#ffe082',
+        lightColor: 'warm',
         lightPattern: 'twinkle',
         // Snowball defaults (Phase 2)
         ballRadius: 0.48
@@ -808,18 +808,18 @@
           const baseR = ((baseBall.params && baseBall.params.radius) || 0.48) * baseBall.scale[1];
           cand.parentId = baseBall.id;
           // Embed nicely by ~24% of smaller radius for natural snowman fusion!
-          const embed = 0.26 * Math.min(r, baseR);
-          const dir = hit.point.clone().sub(new THREE.Vector3(baseBall.pos[0], baseBall.pos[1] + baseR, baseBall.pos[2]));
+          const embed = 0.28 * Math.min(r, baseR);
+          const dir = hit.point.clone().sub(new THREE.Vector3(baseBall.pos[0], baseBall.pos[1] + baseR * 0.94, baseBall.pos[2]));
           if (autoSnap && dir.y > 0.12) {
-            // Stack neatly right on top with slight organic option
-            cand.pos = [baseBall.pos[0], baseBall.pos[1] + baseR * 2 - embed, baseBall.pos[2]];
+            // Stack neatly right on top with natural slight embedding
+            cand.pos = [baseBall.pos[0], baseBall.pos[1] + baseR * 1.88 - embed, baseBall.pos[2]];
             snapIndicator.position.set(cand.pos[0], cand.pos[1], cand.pos[2]);
             snapIndicator.visible = true;
           } else {
             dir.normalize();
-            const centerDist = baseR + r - embed;
-            const cPos = new THREE.Vector3(baseBall.pos[0], baseBall.pos[1] + baseR, baseBall.pos[2]).addScaledVector(dir, centerDist);
-            cand.pos = [cPos.x, Math.max(0, cPos.y - r), cPos.z];
+            const centerDist = (baseR + r) * 0.94 - embed;
+            const cPos = new THREE.Vector3(baseBall.pos[0], baseBall.pos[1] + baseR * 0.94, baseBall.pos[2]).addScaledVector(dir, centerDist);
+            cand.pos = [cPos.x, Math.max(0, cPos.y - r * 0.94), cPos.z];
           }
         } else {
           const gp = raycastGround();
@@ -835,19 +835,21 @@
         } else {
           const ball = hit.item;
           const br = ((ball.params && ball.params.radius) || 0.48) * ball.scale[1];
-          const ballCenter = new THREE.Vector3(ball.pos[0], ball.pos[1] + br, ball.pos[2]);
+          const ballCenter = new THREE.Vector3(ball.pos[0], ball.pos[1] + br * 0.94, ball.pos[2]);
           cand.parentId = ball.id;
           if (cand.type.startsWith('sm-hat')) {
             // Snap hat cleanly to crown of snowball!
-            cand.pos = [ballCenter.x, ballCenter.y + br * 0.88, ballCenter.z];
+            cand.pos = [ballCenter.x, ballCenter.y + br * 0.84, ballCenter.z];
             cand.rot = [0, placeConfig.rotY, 0];
             const s = Math.max(0.65, Math.min(1.45, br / 0.34));
             cand.scale = [s, s, s];
           } else if (cand.type === 'sm-scarf') {
-            // Snap scarf neatly around bottom neck of head snowball!
-            cand.pos = [ballCenter.x, ball.pos[1] + br * 0.16, ballCenter.z];
+            // Snap scarf neatly around the snowman neck seam (whether clicking head bottom or torso top!)
+            const clickedUpper = hit.point.y > ballCenter.y + br * 0.15;
+            const neckY = clickedUpper ? (ball.pos[1] + br * 1.68) : (ball.pos[1] + br * 0.14);
+            cand.pos = [ballCenter.x, neckY, ballCenter.z];
             cand.rot = [0, placeConfig.rotY, 0];
-            const s = Math.max(0.7, Math.min(1.45, br / 0.35));
+            const s = Math.max(0.68, Math.min(1.35, br / 0.34));
             cand.scale = [s, s, s];
           } else if (cand.type === 'sm-arm') {
             const outDir = hit.point.clone().sub(ballCenter).normalize();
@@ -1097,17 +1099,24 @@
         return;
       }
 
-      // Left button in GARLAND DRAW mode -> start wrapping on a Christmas tree
+      // Left button in GARLAND DRAW mode -> start wrapping on a Christmas tree (also resolves hits on tree ornaments!)
       if (mode === 'garland-draw') {
         getPointerNdc(ev);
-        const hit = raycastItems(function (it) { return it.category === 'tree'; });
-        if (!hit) {
+        const hit = raycastItems(function (it) {
+          return it.category === 'tree' || it.category === 'tree-ornament' || it.category === 'tree-topper';
+        });
+        if (!hit || !hit.item) {
+          showToast('請在聖誕樹上按住上下拖曳來繞上燈串或彩帶', true);
+          return;
+        }
+        const treeId = hit.item.category === 'tree' ? hit.item.id : hit.item.parentId;
+        if (!treeId || !getItemById(treeId)) {
           showToast('請在聖誕樹上按住上下拖曳來繞上燈串或彩帶', true);
           return;
         }
         isDrawing = true;
         drawStartWorld = hit.point.clone();
-        drawParentId = hit.itemId;
+        drawParentId = treeId;
         drawPointsWorld = [hit.point.clone()];
         return;
       }
