@@ -8,28 +8,28 @@
   const THEMES = {
     'warm-gold': {
       day: {
-        skyTop: 0x6ea8df,
-        skyBottom: 0xfbe8d3,
-        fog: 0xf4e8dc,
-        sunColor: 0xfff0d4,
-        sunIntensity: 1.45,
-        hemiSky: 0xdceeff,
-        hemiGround: 0xd9bfa8,
-        hemiIntensity: 0.72,
-        fillColor: 0xffd2a1,
-        fillIntensity: 0.35
+        skyTop: 0x6ba6e8,
+        skyBottom: 0xdce6f5,
+        fog: 0xd8e5f5,
+        sunColor: 0xfff3de,
+        sunIntensity: 1.05,
+        hemiSky: 0xcbe2ff,
+        hemiGround: 0xcbb8a8,
+        hemiIntensity: 0.56,
+        fillColor: 0xffd9b3,
+        fillIntensity: 0.22
       },
       night: {
-        skyTop: 0x091229,
-        skyBottom: 0x1e2c4a,
-        fog: 0x16223b,
-        sunColor: 0xa9c8ff,
+        skyTop: 0x0b1530,
+        skyBottom: 0x223256,
+        fog: 0x182542,
+        sunColor: 0xb2d0ff,
         sunIntensity: 0.42,
-        hemiSky: 0x2e4578,
-        hemiGround: 0x3b2c25,
-        hemiIntensity: 0.48,
-        fillColor: 0xffb366,
-        fillIntensity: 0.38
+        hemiSky: 0x354f85,
+        hemiGround: 0x42322b,
+        hemiIntensity: 0.45,
+        fillColor: 0xffb86c,
+        fillIntensity: 0.35
       }
     },
     'colorful': {
@@ -87,6 +87,12 @@
   };
 
   function createSceneCore(canvas) {
+    // Enable proper sRGB -> linear color management so hex colors (trees, candies, windows, sky) render rich and vibrant!
+    if (THREE.ColorManagement) {
+      THREE.ColorManagement.legacyMode = false;
+      THREE.ColorManagement.enabled = true;
+    }
+
     const renderer = new THREE.WebGLRenderer({
       canvas: canvas,
       antialias: true,
@@ -125,7 +131,7 @@
         es.add(cp);
         return pmrem.fromScene(es, 0.04).texture;
       };
-      dayEnvTex = makeEnv(0xeef4fa, 0xffdfb8, 0xb8dcff);
+      dayEnvTex = makeEnv(0x88a5c4, 0xbfa88e, 0x7ea2c9);
       nightEnvTex = makeEnv(0x101c36, 0x3b2c44, 0x162d52);
       scene.environment = dayEnvTex;
       pmrem.dispose();
@@ -142,14 +148,14 @@
 
     // Custom smooth spherical OrbitController
     const orbit = {
-      target: new THREE.Vector3(0, 1.35, 0),
-      radius: 11.5,
-      theta: 0.62,
-      phi: 1.08,
-      minRadius: 2.2,
-      maxRadius: 26,
-      minPhi: 0.16,
-      maxPhi: 1.47,
+      target: new THREE.Vector3(0, 0.58, 0),
+      radius: 10.8,
+      theta: 0.38,
+      phi: 1.07,
+      minRadius: 3.4,
+      maxRadius: 18,
+      minPhi: 0.22,
+      maxPhi: 1.44,
       update: function () {
         this.radius = Math.max(this.minRadius, Math.min(this.maxRadius, this.radius));
         this.phi = Math.max(this.minPhi, Math.min(this.maxPhi, this.phi));
@@ -215,8 +221,8 @@
         'uniform vec3 bottomColor;',
         'varying vec3 vWorldPos;',
         'void main() {',
-        '  float h = normalize(vWorldPos + vec3(0.0, 12.0, 0.0)).y;',
-        '  float t = pow(max(h, 0.0), 0.65);',
+        '  float h = clamp((normalize(vWorldPos).y + 0.35) / 1.15, 0.0, 1.0);',
+        '  float t = smoothstep(0.0, 1.0, h);',
         '  gl_FragColor = vec4(mix(bottomColor, topColor, t), 1.0);',
         '}'
       ].join('\n')
@@ -283,45 +289,35 @@
     nightWarmGlow.position.set(0, 2.2, 0.5);
     scene.add(nightWarmGlow);
 
-    // ----- Sculpted Snow Courtyard Baseplate -----
+    // ----- Soft Pillowy Floating Snow Island Baseplate -----
     const groundGroup = new THREE.Group();
     groundGroup.name = 'snow_baseplate';
 
     const snowMat = global.SandboxTextures.getSnowMaterial(true);
 
-    // Main flat playable top surface (y = 0) so walls/props sit with zero floating or clipping!
-    const topDiscGeo = new THREE.CylinderGeometry(10.6, 10.95, 0.55, 64);
-    const topDisc = new THREE.Mesh(topDiscGeo, snowMat);
-    topDisc.position.y = -0.275;
+    // Smooth pillowy floating snow cushion (flat playable top at y = 0 up to r = 4.45, softly rounded rim!)
+    const islandPts = [
+      new THREE.Vector2(0.0, -0.72),
+      new THREE.Vector2(2.4, -0.68),
+      new THREE.Vector2(3.9, -0.56),
+      new THREE.Vector2(4.65, -0.38),
+      new THREE.Vector2(4.95, -0.20),
+      new THREE.Vector2(4.92, -0.06),
+      new THREE.Vector2(4.58, -0.004),
+      new THREE.Vector2(4.25, 0.0),
+      new THREE.Vector2(0.0, 0.0)
+    ];
+    const islandGeo = new THREE.LatheGeometry(islandPts, 72);
+    const topDisc = new THREE.Mesh(islandGeo, snowMat);
     topDisc.receiveShadow = true;
     topDisc.name = 'ground_playable';
     groundGroup.add(topDisc);
 
-    // Decorative wooden diorama plinth rim underneath
-    const plinthMat = global.SandboxTextures.getWoodMaterial('#613b22');
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(11.0, 11.35, 0.65, 64), plinthMat);
-    plinth.position.y = -0.82;
-    plinth.receiveShadow = true;
-    groundGroup.add(plinth);
-
-    // Subtle decorative snowdrift mounds strictly outside the playable radius (>10.35)
-    for (let i = 0; i < 24; i++) {
-      const ang = (i / 24) * Math.PI * 2 + (i % 3) * 0.07;
-      const r = 10.55 + (i % 2) * 0.16;
-      const moundR = 0.42 + (i % 4) * 0.14;
-      const mound = new THREE.Mesh(new THREE.SphereGeometry(moundR, 14, 10), snowMat);
-      mound.scale.set(1.5, 0.38, 1.2);
-      mound.position.set(Math.cos(ang) * r, -0.02, Math.sin(ang) * r);
-      mound.rotation.y = ang;
-      mound.receiveShadow = true;
-      groundGroup.add(mound);
-    }
-
-    // Very subtle snow grid guide (toggleable or faint architectural alignment hint)
-    const gridHelper = new THREE.GridHelper(16, 32, 0xb8cde0, 0xd8e5f2);
-    gridHelper.position.y = 0.003;
+    // Very subtle snow grid guide (hidden by default)
+    const gridHelper = new THREE.GridHelper(10, 20, 0xb8cde0, 0xd8e5f2);
+    gridHelper.position.y = 0.004;
     gridHelper.material.transparent = true;
-    gridHelper.material.opacity = 0.24;
+    gridHelper.material.opacity = 0.22;
     gridHelper.visible = false;
     groundGroup.add(gridHelper);
 
@@ -384,7 +380,7 @@
       skyUniforms.topColor.value.setHex(cfg.skyTop);
       skyUniforms.bottomColor.value.setHex(cfg.skyBottom);
       scene.fog.color.setHex(cfg.fog);
-      scene.fog.density = isNight ? 0.017 : 0.012;
+      scene.fog.density = isNight ? 0.014 : 0.0055;
 
       sunLight.color.setHex(cfg.sunColor);
       sunLight.intensity = cfg.sunIntensity;
@@ -400,7 +396,7 @@
       starMat.opacity = isNight ? 0.92 : 0.0;
       moonMesh.material.opacity = isNight ? 0.94 : 0.0;
       nightWarmGlow.intensity = isNight ? 0.85 : 0.0;
-      renderer.toneMappingExposure = isNight ? 1.02 : 1.04;
+      renderer.toneMappingExposure = isNight ? 0.98 : 0.92;
       if (dayEnvTex && nightEnvTex) {
         scene.environment = isNight ? nightEnvTex : dayEnvTex;
       }

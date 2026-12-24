@@ -9,18 +9,18 @@
   const SCHEMA_VERSION = 1;
 
   const ITEM_LIMITS = {
-    total: 450,
-    house: 80,
-    opening: 40,
-    icing: 150,
-    candy: 180,
-    tree: 12,
-    'tree-ornament': 160,
-    'tree-garland': 30,
-    'tree-topper': 12,
-    snowman: 30,
+    total: 650,
+    house: 90,
+    opening: 50,
+    icing: 240,
+    candy: 340,
+    tree: 24,
+    'tree-ornament': 180,
+    'tree-garland': 36,
+    'tree-topper': 24,
+    snowman: 36,
     'snowman-part': 120,
-    prop: 80
+    prop: 120
   };
 
   const VALID_THEMES = ['warm-gold', 'colorful', 'frosty'];
@@ -63,10 +63,10 @@
         snowIntensity: 1
       },
       camera: {
-        target: [0, 1.35, 0],
-        radius: 11.5,
-        theta: 0.62,
-        phi: 1.08
+        target: [0, 0.58, 0],
+        radius: 10.8,
+        theta: 0.38,
+        phi: 1.07
       },
       items: []
     };
@@ -111,6 +111,9 @@
     const base = createEmptyScene(data.meta.appPhase || 1);
     base.meta.createdAt = typeof data.meta.createdAt === 'string' ? data.meta.createdAt : base.meta.createdAt;
     base.meta.updatedAt = new Date().toISOString();
+    if (typeof data.meta.houseStyle === 'string') {
+      base.meta.houseStyle = data.meta.houseStyle;
+    }
 
     if (data.environment && typeof data.environment === 'object') {
       if (VALID_THEMES.includes(data.environment.theme)) base.environment.theme = data.environment.theme;

@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  const GROUND_RADIUS = 10.2;
+  const GROUND_RADIUS = 4.45;
   const colliderRegistry = Object.create(null);
 
   function registerCollider(type, fn) {

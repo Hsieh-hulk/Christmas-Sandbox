@@ -343,6 +343,37 @@
     return mat;
   }
 
+  // ----- 5b. Twisted Multicolor Candy Column Material -----
+  function getTwistedColumnMaterial(paletteKey) {
+    const key = 'twist_' + (paletteKey || 'xmas');
+    if (cache[key]) return cache[key];
+    const c = makeCanvas(256, 256);
+    const ctx = c.getContext('2d');
+    const cols = paletteKey === 'pastel'
+      ? ['#fffdf9', '#ff6fa5', '#fffdf9', '#49b6ff']
+      : ['#fffdf9', '#e63946', '#fffdf9', '#2eb85c'];
+    const bandW = 64;
+    for (let i = -4; i < 12; i++) {
+      ctx.fillStyle = cols[((i % cols.length) + cols.length) % cols.length];
+      ctx.beginPath();
+      ctx.moveTo(i * bandW, 0);
+      ctx.lineTo((i + 1) * bandW, 0);
+      ctx.lineTo((i + 1) * bandW + 256, 256);
+      ctx.lineTo(i * bandW + 256, 256);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const tex = toTexture(c, 1, 2.2, true);
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness: 0.16,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08
+    });
+    cache[key] = mat;
+    return mat;
+  }
+
   // ----- 6. Snow Ground & Snowball Material -----
   function getSnowMaterial(isGround) {
     const key = isGround ? 'snow_ground' : 'snow_ball';
@@ -541,15 +572,12 @@
   let currentIsNight = false;
 
   function createWindowGlassMaterial(tintHex) {
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(tintHex || '#ffbe66'),
-      emissive: new THREE.Color('#ff8c1a'),
-      emissiveIntensity: currentIsNight ? 1.25 : 0.14,
-      roughness: 0.14,
-      metalness: 0.04,
-      clearcoat: 0.85,
-      transparent: true,
-      opacity: 0.94
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(tintHex || '#ffd666'),
+      emissive: new THREE.Color('#ff9f1c'),
+      emissiveIntensity: currentIsNight ? 1.45 : 0.65,
+      roughness: 0.25,
+      metalness: 0.0
     });
     windowGlassMats.push(mat);
     return mat;
@@ -558,8 +586,8 @@
   function setNightGlow(isNight) {
     currentIsNight = !!isNight;
     for (let i = 0; i < windowGlassMats.length; i++) {
-      windowGlassMats[i].emissiveIntensity = currentIsNight ? 1.25 : 0.14;
-      windowGlassMats[i].color.set(currentIsNight ? '#ffa834' : '#ffdca8');
+      windowGlassMats[i].emissiveIntensity = currentIsNight ? 1.45 : 0.65;
+      windowGlassMats[i].color.set(currentIsNight ? '#ffbd3d' : '#ffd86b');
     }
   }
 
@@ -570,6 +598,7 @@
     getGumdropMaterial: getGumdropMaterial,
     getPeppermintMaterial: getPeppermintMaterial,
     getCandyCaneMaterial: getCandyCaneMaterial,
+    getTwistedColumnMaterial: getTwistedColumnMaterial,
     getSnowMaterial: getSnowMaterial,
     getWoodMaterial: getWoodMaterial,
     getPineMaterial: getPineMaterial,

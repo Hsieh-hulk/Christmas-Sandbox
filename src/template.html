@@ -3,28 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>聖誕自由創造沙盒 — 3D 薑餅屋與聖誕造景工坊</title>
+  <title>薑餅屋聖誕工坊 — 3D 自由裝飾</title>
   <style>
     :root {
-      --bg-panel: rgba(24, 18, 22, 0.84);
-      --bg-panel-solid: #1e171b;
-      --bg-card: rgba(255, 248, 240, 0.08);
-      --bg-card-hover: rgba(255, 248, 240, 0.16);
-      --border-soft: rgba(255, 232, 205, 0.16);
-      --border-accent: rgba(245, 193, 108, 0.65);
-      --text-main: #fdf6ee;
-      --text-muted: #cfc1b4;
-      --accent-gold: #f5c16c;
-      --accent-red: #e84a5f;
-      --accent-green: #45b887;
-      --shadow-ui: 0 10px 30px rgba(0, 0, 0, 0.35);
-      --radius-lg: 14px;
-      --radius-md: 10px;
-      --radius-sm: 7px;
+      --dock-bg: rgba(255, 252, 247, 0.96);
+      --dock-border: rgba(189, 158, 126, 0.28);
+      --tile-bg: #ffffff;
+      --tile-border: #eadfce;
+      --tile-hover: #fff8ee;
+      --text-dark: #4a3525;
+      --text-muted: #8a7360;
+      --accent-red: #e53946;
+      --accent-red-hover: #d62839;
+      --accent-blue-bg: #e3f0ff;
+      --accent-blue-border: #8cbcf7;
+      --shadow-dock: 0 14px 38px rgba(62, 42, 28, 0.16), 0 3px 10px rgba(62, 42, 28, 0.08);
+      --shadow-pop: 0 12px 30px rgba(62, 42, 28, 0.18);
       --font-sans: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, sans-serif;
     }
 
-    * { box-sizing: border-box; user-select: none; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -32,8 +31,8 @@
       height: 100%;
       overflow: hidden;
       font-family: var(--font-sans);
-      color: var(--text-main);
-      background: #141824;
+      color: var(--text-dark);
+      background: #9ac4ef;
     }
 
     #viewport {
@@ -47,371 +46,395 @@
       display: block;
       width: 100%;
       height: 100%;
-      cursor: grab;
+      cursor: pointer;
+      touch-action: none;
     }
-    #scene-canvas.mode-place { cursor: crosshair; }
+    #scene-canvas.orbiting { cursor: grabbing; }
     #scene-canvas.mode-icing { cursor: crosshair; }
-    #scene-canvas.dragging { cursor: grabbing; }
+    #scene-canvas.mode-eraser { cursor: not-allowed; }
 
-    /* Top Bar */
-    .topbar {
+    /* Minimal Top-Right Utility Pills */
+    .top-utils {
       position: fixed;
-      top: 10px;
-      left: 12px;
-      right: 12px;
-      height: 46px;
-      z-index: 20;
+      top: 16px;
+      right: 16px;
+      z-index: 25;
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
-      padding: 6px 12px;
-      background: var(--bg-panel);
-      backdrop-filter: blur(14px);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-ui);
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .topbar::-webkit-scrollbar { display: none; }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 700;
-      font-size: 13px;
-      letter-spacing: 0.2px;
-      color: var(--accent-gold);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .brand-sub {
-      font-size: 10.5px;
-      font-weight: 500;
-      color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.08);
-      padding: 2px 6px;
-      border-radius: 99px;
     }
 
-    .toolbar-group {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      flex-wrap: nowrap;
-      flex-shrink: 0;
-    }
-
-    .divider {
-      width: 1px;
-      height: 16px;
-      background: var(--border-soft);
-      margin: 0 1px;
-      flex-shrink: 0;
-    }
-
-    button {
-      font-family: inherit;
-      font-size: 11.5px;
-      color: var(--text-main);
-      background: var(--bg-card);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-sm);
-      padding: 4px 7px;
+    .util-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      background: rgba(255, 252, 247, 0.84);
+      backdrop-filter: blur(10px);
+      color: var(--text-dark);
+      box-shadow: 0 4px 14px rgba(55, 40, 28, 0.12);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      white-space: nowrap;
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
-    }
-    button:hover:not(:disabled) {
-      background: var(--bg-card-hover);
-      border-color: rgba(255, 232, 205, 0.34);
-    }
-    button:active:not(:disabled) { transform: scale(0.97); }
-    button:focus-visible {
-      outline: 2px solid var(--accent-gold);
-      outline-offset: 2px;
-    }
-    button:disabled {
-      opacity: 0.42;
-      cursor: not-allowed;
-    }
-    button.active {
-      background: rgba(245, 193, 108, 0.24);
-      border-color: var(--border-accent);
-      color: #ffe3b0;
-    }
-    button.primary {
-      background: linear-gradient(135deg, #c84b31, #e06d3b);
-      border-color: rgba(255, 210, 170, 0.35);
-      color: #fff;
-      font-weight: 600;
-    }
-    button.primary:hover:not(:disabled) {
-      background: linear-gradient(135deg, #d9563b, #ec7b48);
-    }
-    button.danger {
-      background: rgba(232, 74, 95, 0.2);
-      border-color: rgba(232, 74, 95, 0.45);
-      color: #ffb8c1;
-    }
-    button.danger:hover:not(:disabled) {
-      background: rgba(232, 74, 95, 0.36);
-    }
-
-    /* Left Craft Panel */
-    .left-panel {
-      position: fixed;
-      top: 64px;
-      left: 12px;
-      bottom: 44px;
-      width: 284px;
-      z-index: 15;
-      display: flex;
-      flex-direction: column;
-      background: var(--bg-panel);
-      backdrop-filter: blur(14px);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-ui);
-      overflow: hidden;
-    }
-
-    .tab-bar {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
-      gap: 4px;
-      padding: 8px;
-      background: rgba(0, 0, 0, 0.22);
-      border-bottom: 1px solid var(--border-soft);
-    }
-    .tab-btn {
-      flex-direction: column;
       justify-content: center;
-      padding: 6px 4px;
-      font-size: 11.5px;
-      gap: 2px;
-      border-radius: 8px;
-      text-align: center;
-    }
-    .tab-btn .tab-ico { font-size: 15px; line-height: 1.1; }
-
-    .panel-scroll {
-      flex: 1;
-      overflow-y: auto;
-      padding: 11px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(245, 193, 108, 0.35) transparent;
-    }
-
-    .section-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--accent-gold);
-      margin: 10px 0 7px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .section-title:first-child { margin-top: 2px; }
-
-    .item-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 7px;
-    }
-
-    .item-card {
-      flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-      padding: 9px 10px;
-      border-radius: var(--radius-md);
-      background: var(--bg-card);
-      border: 1px solid var(--border-soft);
-      text-align: left;
-      gap: 3px;
-      min-height: 60px;
-    }
-    .item-card .card-top {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 600;
-      font-size: 12.5px;
-    }
-    .item-card .card-desc {
-      font-size: 10.5px;
-      color: var(--text-muted);
-      line-height: 1.3;
-    }
-
-    .control-box {
-      background: rgba(0, 0, 0, 0.22);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-md);
-      padding: 9px 10px;
-      margin-top: 9px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .slider-row {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .slider-head {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-    .slider-head strong { color: var(--text-main); font-weight: 600; }
-
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent-gold);
-      cursor: pointer;
-      height: 5px;
-    }
-
-    .swatch-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .swatch {
-      width: 24px;
-      height: 24px;
-      min-width: 24px;
+      font-size: 17px;
       padding: 0;
-      border-radius: 50%;
-      border: 2px solid rgba(255, 255, 255, 0.28);
-      box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.35);
+      transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
     }
-    .swatch.active {
-      border-color: #fff;
-      box-shadow: 0 0 0 2px var(--accent-gold);
-      transform: scale(1.1);
+    .util-btn:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(55, 40, 28, 0.18);
     }
-
-    .pill-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-    .pill-row button {
-      font-size: 11.5px;
-      padding: 4px 8px;
-      flex: 1 1 auto;
-      justify-content: center;
+    .util-btn:active { transform: scale(0.95); }
+    .util-btn.active {
+      background: #233359;
+      color: #ffe8a3;
+      border-color: rgba(255, 232, 163, 0.5);
     }
 
-    .quick-action-btn {
-      width: 100%;
-      justify-content: center;
-      padding: 9px 12px;
-      margin-bottom: 8px;
-    }
-
-    /* Right Inspector Panel */
-    .right-panel {
+    /* Main Floating Bottom Dock */
+    .dock-wrap {
       position: fixed;
-      top: 64px;
-      right: 12px;
-      width: 244px;
-      max-height: calc(100vh - 114px);
-      z-index: 15;
-      background: var(--bg-panel);
-      backdrop-filter: blur(14px);
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-ui);
-      padding: 12px;
-      overflow-y: auto;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      z-index: 30;
+      max-width: calc(100vw - 24px);
+    }
+
+    .dock {
+      position: relative;
+      background: var(--dock-bg);
+      backdrop-filter: blur(16px);
+      border: 1.5px solid var(--dock-border);
+      border-radius: 26px;
+      box-shadow: var(--shadow-dock);
+      padding: 13px 16px 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 11px;
     }
 
-    .inspector-empty {
-      font-size: 12px;
-      color: var(--text-muted);
-      line-height: 1.55;
-    }
-    .inspector-empty strong { color: var(--accent-gold); }
-
-    .badge-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-    .stat-pill {
-      font-size: 11px;
-      color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.07);
-      padding: 3px 8px;
-      border-radius: 99px;
-    }
-
-    /* Status / Hint Footer */
-    .status-bar {
-      position: fixed;
-      left: 12px;
-      right: 12px;
-      bottom: 10px;
-      z-index: 14;
+    /* Dock Top Row */
+    .dock-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      pointer-events: none;
-    }
-    .hint-chip {
-      pointer-events: auto;
-      background: rgba(20, 15, 19, 0.78);
-      backdrop-filter: blur(10px);
-      border: 1px solid var(--border-soft);
-      border-radius: 99px;
-      padding: 5px 13px;
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-    .mode-chip {
-      background: rgba(24, 18, 22, 0.9);
-      border-color: var(--border-accent);
-      color: #ffe8bd;
-      font-weight: 600;
-    }
-    .mode-chip.error {
-      background: rgba(110, 20, 32, 0.92);
-      border-color: rgba(255, 120, 138, 0.85);
-      color: #ffe0e5;
     }
 
-    /* Toast */
-    #toast {
+    .house-pill {
+      height: 40px;
+      padding: 4px 14px 4px 8px;
+      border-radius: 999px;
+      border: 1.5px solid var(--tile-border);
+      background: var(--tile-bg);
+      color: var(--text-dark);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+    .house-pill:hover {
+      background: var(--tile-hover);
+      border-color: #d6c2ac;
+    }
+    .house-pill:active { transform: scale(0.98); }
+    .house-pill .chev {
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      transition: transform 0.18s ease;
+    }
+    .house-pill.open .chev { transform: rotate(180deg); }
+
+    .dock-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .circle-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1.5px solid var(--tile-border);
+      background: var(--tile-bg);
+      color: #6b4e38;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      transition: all 0.14s ease;
+    }
+    .circle-btn:hover:not(:disabled) {
+      background: var(--tile-hover);
+      border-color: #d4bca4;
+      transform: translateY(-1px);
+    }
+    .circle-btn:active:not(:disabled) { transform: scale(0.94); }
+    .circle-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+    .circle-btn.active-eraser {
+      background: #ffe8ec;
+      border-color: var(--accent-red);
+      box-shadow: 0 0 0 2px rgba(229, 57, 70, 0.22);
+    }
+
+    .surprise-btn {
+      height: 40px;
+      padding: 0 20px;
+      border-radius: 999px;
+      border: none;
+      background: var(--accent-red);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(229, 57, 70, 0.32);
+      transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
+    }
+    .surprise-btn:hover {
+      background: var(--accent-red-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(229, 57, 70, 0.42);
+    }
+    .surprise-btn:active { transform: scale(0.96); }
+
+    /* Dock Bottom Row: Tools & Decorations */
+    .dock-palette {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 2px 3px;
+      scrollbar-width: none;
+    }
+    .dock-palette::-webkit-scrollbar { display: none; }
+
+    .palette-divider {
+      width: 1.5px;
+      height: 36px;
+      background: #e9ded1;
+      border-radius: 99px;
+      margin: 0 3px;
+      flex-shrink: 0;
+    }
+
+    .tool-tile {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      flex-shrink: 0;
+      border-radius: 15px;
+      border: 1.5px solid var(--tile-border);
+      background: var(--tile-bg);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+    .tool-tile:hover {
+      background: var(--tile-hover);
+      border-color: #d6c1ab;
+      transform: translateY(-2px);
+    }
+    .tool-tile:active { transform: scale(0.95); }
+
+    .tool-tile.active {
+      border: 2.5px solid var(--accent-red);
+      box-shadow: 0 4px 12px rgba(229, 57, 70, 0.22);
+      background: #fffdfb;
+    }
+    .tool-tile.icing-tile.active {
+      background: var(--accent-blue-bg);
+      border: 2.5px solid var(--accent-blue-border);
+      box-shadow: 0 4px 12px rgba(96, 158, 240, 0.26);
+    }
+
+    .color-dot-preview {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #ef233c;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 0 1.5px rgba(74, 53, 37, 0.18), inset 0 -2px 4px rgba(0, 0, 0, 0.14);
+      transition: transform 0.15s ease;
+    }
+    .tool-tile:hover .color-dot-preview { transform: scale(1.07); }
+
+    /* Floating Popovers (House Picker, Color Picker, More Menu) */
+    .popover {
+      position: absolute;
+      bottom: calc(100% + 12px);
+      background: rgba(255, 253, 249, 0.98);
+      backdrop-filter: blur(14px);
+      border: 1.5px solid var(--dock-border);
+      border-radius: 20px;
+      box-shadow: var(--shadow-pop);
+      padding: 8px;
+      z-index: 40;
+      display: none;
+      animation: popUp 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+    }
+    .popover.open { display: flex; }
+
+    @keyframes popUp {
+      from { opacity: 0; transform: translateY(8px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* House Style Menu */
+    .house-popover {
+      left: 0;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 190px;
+    }
+    .house-opt {
+      border: none;
+      background: transparent;
+      color: var(--text-dark);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+    .house-opt:hover { background: #f8efe4; }
+    .house-opt.active {
+      background: #ffecee;
+      color: var(--accent-red);
+    }
+    .house-opt .opt-ico { font-size: 18px; line-height: 1; }
+
+    /* Color Swatch Popover */
+    .color-popover {
+      left: 16px;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+    }
+    .swatch-grid {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .swatch-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 0 1.5px rgba(74, 53, 37, 0.16);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.13s ease, box-shadow 0.13s ease;
+    }
+    .swatch-btn:hover { transform: scale(1.14); }
+    .swatch-btn.active {
+      box-shadow: 0 0 0 2.5px var(--accent-red);
+      transform: scale(1.12);
+    }
+
+    .icing-size-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid #efe6da;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .size-pills {
+      display: flex;
+      gap: 5px;
+    }
+    .size-pill {
+      border: 1px solid var(--tile-border);
+      background: #fff;
+      color: var(--text-dark);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 99px;
+      cursor: pointer;
+    }
+    .size-pill.active {
+      background: var(--accent-blue-bg);
+      border-color: var(--accent-blue-border);
+      color: #2563c9;
+    }
+
+    /* More Menu (Top Right) */
+    .more-popover {
       position: fixed;
       top: 64px;
-      left: 50%;
-      transform: translateX(-50%) translateY(-12px);
-      z-index: 40;
-      padding: 8px 16px;
-      border-radius: 99px;
-      background: rgba(26, 20, 24, 0.94);
-      border: 1px solid var(--border-accent);
-      color: #fff6e6;
+      right: 16px;
+      bottom: auto;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 176px;
+    }
+    .menu-item {
+      border: none;
+      background: transparent;
+      color: var(--text-dark);
+      font-family: inherit;
       font-size: 13px;
-      font-weight: 500;
-      box-shadow: var(--shadow-ui);
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background 0.12s ease;
+    }
+    .menu-item:hover { background: #f8efe4; }
+
+    /* Gentle Toast Feedback */
+    #toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 50;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1.5px solid var(--dock-border);
+      color: var(--text-dark);
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(62, 42, 28, 0.14);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease, transform 0.2s ease;
@@ -420,132 +443,273 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
-    #toast.warn {
-      border-color: rgba(232, 74, 95, 0.85);
-      color: #ffd2d8;
-    }
 
     /* Camera flash overlay */
     #flash-overlay {
       position: fixed;
       inset: 0;
-      background: #fff;
+      background: #ffffff;
       opacity: 0;
       pointer-events: none;
       z-index: 60;
-      transition: opacity 0.35s ease;
+      transition: opacity 0.32s ease;
     }
-
-    /* Native Modal Dialog */
-    dialog {
-      background: var(--bg-panel-solid);
-      color: var(--text-main);
-      border: 1px solid var(--border-accent);
-      border-radius: var(--radius-lg);
-      padding: 20px 22px;
-      max-width: 380px;
-      width: 90%;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-    }
-    dialog::backdrop {
-      background: rgba(10, 8, 14, 0.65);
-      backdrop-filter: blur(4px);
-    }
-    dialog h3 {
-      margin: 0 0 8px;
-      font-size: 16px;
-      color: var(--accent-gold);
-    }
-    dialog p {
-      margin: 0 0 16px;
-      font-size: 13px;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-    .dialog-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    .checkbox-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--text-main);
-      cursor: pointer;
-    }
-    .checkbox-row input { accent-color: var(--accent-gold); cursor: pointer; }
 
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div id="viewport">
-    <canvas id="scene-canvas" aria-label="聖誕自由創造沙盒 3D 場景"></canvas>
+    <canvas id="scene-canvas" aria-label="3D 薑餅屋裝飾場景"></canvas>
   </div>
 
-  <!-- Top Toolbar -->
-  <header class="topbar" id="topbar">
-    <div class="brand">
-      <span>🍪 聖誕沙盒</span>
-      <span class="brand-sub" id="item-count-badge">0 件物件</span>
+  <!-- Minimal Unobtrusive Top-Right Controls -->
+  <div class="top-utils">
+    <button id="btn-daynight" class="util-btn" title="切換日夜光影" aria-label="切換日夜光影">☀️</button>
+    <button id="btn-photo" class="util-btn" title="拍照留念 (PNG)" aria-label="拍照留念">📷</button>
+    <button id="btn-more" class="util-btn" title="更多選項" aria-label="更多選項">⋯</button>
+  </div>
+
+  <!-- More Options Popover -->
+  <div id="more-popover" class="popover more-popover" role="menu">
+    <button id="btn-snow-cycle" class="menu-item"><span>❄️ 飄雪強度</span><span id="snow-label">微雪</span></button>
+    <button id="btn-cam-reset" class="menu-item"><span>🎯 重置視角</span><span></span></button>
+    <button id="btn-export" class="menu-item"><span>💾 匯出作品</span><span>.json</span></button>
+    <button id="btn-import" class="menu-item"><span>📂 匯入作品</span><span></span></button>
+    <input type="file" id="file-import" accept=".json,application/json" class="hidden">
+  </div>
+
+  <!-- Main Simple Floating Bottom Dock -->
+  <div class="dock-wrap">
+    <div class="dock" id="main-dock">
+
+      <!-- House Style Popover -->
+      <div id="house-popover" class="popover house-popover" role="menu">
+        <button class="house-opt active" data-style="cottage"><span class="opt-ico">🏠</span><span>經典小屋</span></button>
+        <button class="house-opt" data-style="manor"><span class="opt-ico">🏡</span><span>雙層洋房</span></button>
+        <button class="house-opt" data-style="tower"><span class="opt-ico">🏰</span><span>童話尖塔</span></button>
+        <button class="house-opt" data-style="cabin"><span class="opt-ico">⛺</span><span>迷你木屋</span></button>
+        <button class="house-opt" data-style="empty"><span class="opt-ico">❄️</span><span>空白雪地</span></button>
+      </div>
+
+      <!-- Color Swatch Popover -->
+      <div id="color-popover" class="popover color-popover" role="dialog" aria-label="選擇顏色">
+        <div class="swatch-grid" id="swatch-grid"></div>
+        <div class="icing-size-row" id="icing-size-row">
+          <span>糖霜粗細</span>
+          <div class="size-pills">
+            <button class="size-pill" data-size="0.026">細</button>
+            <button class="size-pill active" data-size="0.042">中</button>
+            <button class="size-pill" data-size="0.062">粗</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 1: House Selector + Quick Actions + Surprise Me -->
+      <div class="dock-top">
+        <button id="btn-house-style" class="house-pill" title="切換薑餅屋樣式">
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M5 15.5L16 6.5L27 15.5V26.5C27 27.6 26.1 28.5 25 28.5H7C5.9 28.5 5 27.6 5 26.5V15.5Z" fill="#C97834" stroke="#8C4A19" stroke-width="1.4"/>
+            <path d="M3.5 16L16 5.5L28.5 16" stroke="#FFF9F0" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M13 28.5V21C13 19.3 14.3 18 16 18C17.7 18 19 19.3 19 21V28.5H13Z" fill="#F472A8" stroke="#FFF9F0" stroke-width="1.3"/>
+            <circle cx="16" cy="12.5" r="2.3" fill="#FFE680" stroke="#FFF9F0" stroke-width="1.1"/>
+          </svg>
+          <span id="house-style-label">經典小屋</span>
+          <svg class="chev" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <div class="dock-actions">
+          <button id="btn-undo" class="circle-btn" disabled title="復原 (Ctrl+Z)" aria-label="復原">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+              <path d="M9 14L4 9L9 4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 9H14.5C17.8 9 20.5 11.7 20.5 15C20.5 18.3 17.8 21 14.5 21H11" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button id="btn-redo" class="circle-btn" disabled title="重做 (Ctrl+Y)" aria-label="重做">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+              <path d="M15 14L20 9L15 4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M20 9H9.5C6.2 9 3.5 11.7 3.5 15C3.5 18.3 6.2 21 9.5 21H13" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button id="btn-reset" class="circle-btn" title="重設小屋裝飾" aria-label="重設">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+              <path d="M4 12A8 8 0 1 1 6.3 17.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+              <path d="M4 7V12H9" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button id="btn-eraser" class="circle-btn" title="橡皮擦：點擊裝飾即可移除" aria-label="橡皮擦">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M15.2 4.8L19.2 8.8C20 9.6 20 10.9 19.2 11.7L11.7 19.2C10.9 20 9.6 20 8.8 19.2L4.8 15.2C4 14.4 4 13.1 4.8 12.3L12.3 4.8C13.1 4 14.4 4 15.2 4.8Z" fill="#FFD1DC" stroke="#5A3F2B" stroke-width="1.7"/>
+              <path d="M9.6 7.5L16.5 14.4" stroke="#5A3F2B" stroke-width="1.7"/>
+              <path d="M12.8 19.5H20" stroke="#5A3F2B" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button id="btn-surprise" class="surprise-btn" title="隨機幫薑餅屋加上滿滿驚喜裝飾！">給我驚喜</button>
+        </div>
+      </div>
+
+      <!-- Row 2: Icing + Color + 11 Cute Visual Decoration Tiles -->
+      <div class="dock-palette" id="dock-palette">
+        <!-- Icing Piping Tool -->
+        <button id="btn-tool-icing" class="tool-tile icing-tile" title="擠糖霜：在屋頂或牆面拖曳畫上立體糖霜" aria-label="擠糖霜">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M6 25C8.5 11 12.5 11 15 23C17.5 32 22.5 30 25 17C26.8 9 29.5 11 31 18" stroke="#4D8CE8" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M6 25C8.5 11 12.5 11 15 23C17.5 32 22.5 30 25 17C26.8 9 29.5 11 31 18" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <!-- Active Color Swatch Button -->
+        <button id="btn-color-picker" class="tool-tile" title="切換糖霜與糖果顏色" aria-label="切換顏色">
+          <span class="color-dot-preview" id="color-dot-preview"></span>
+        </button>
+
+        <div class="palette-divider"></div>
+
+        <!-- 1. Gumdrop -->
+        <button class="tool-tile active" data-tool="candy-gumdrop" data-cat="candy" title="軟糖" aria-label="軟糖">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <defs>
+              <radialGradient id="gGum" cx="35%" cy="30%" r="65%">
+                <stop offset="0%" stop-color="#FF7B89"/>
+                <stop offset="65%" stop-color="#E63946"/>
+                <stop offset="100%" stop-color="#B5172B"/>
+              </radialGradient>
+            </defs>
+            <path d="M7 25C7 14 11 8 18 8C25 8 29 14 29 25C29 27.5 24.5 29 18 29C11.5 29 7 27.5 7 25Z" fill="url(#gGum)"/>
+            <circle cx="13.5" cy="14" r="1.1" fill="#FFF" opacity="0.85"/>
+            <circle cx="18" cy="12" r="0.9" fill="#FFF" opacity="0.75"/>
+            <circle cx="22.5" cy="16" r="1" fill="#FFF" opacity="0.7"/>
+            <circle cx="15.5" cy="19.5" r="0.9" fill="#FFF" opacity="0.65"/>
+            <circle cx="21" cy="22" r="0.9" fill="#FFF" opacity="0.6"/>
+          </svg>
+        </button>
+
+        <!-- 2. Peppermint Swirl -->
+        <button class="tool-tile" data-tool="candy-peppermint" data-cat="candy" title="薄荷糖" aria-label="薄荷糖">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="12.5" fill="#FFFDF9" stroke="#E53946" stroke-width="1.6"/>
+            <path d="M18 18C18 12 22 8 26 10.5C29 12.5 28 18 24 18" stroke="#E53946" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M18 18C18 24 14 28 10 25.5C7 23.5 8 18 12 18" stroke="#E53946" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M18 18C12 18 8 14 10.5 10C12.5 7 18 8 18 12" stroke="#E53946" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M18 18C24 18 28 22 25.5 26C23.5 29 18 28 18 24" stroke="#E53946" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="18" cy="18" r="2.2" fill="#E53946"/>
+          </svg>
+        </button>
+
+        <!-- 3. Glossy Candy Ball -->
+        <button class="tool-tile" data-tool="candy-pearl" data-cat="candy" title="糖球" aria-label="糖球">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <defs>
+              <radialGradient id="gBall" cx="35%" cy="30%" r="65%">
+                <stop offset="0%" stop-color="#FF9AA2"/>
+                <stop offset="55%" stop-color="#EF233C"/>
+                <stop offset="100%" stop-color="#A81326"/>
+              </radialGradient>
+            </defs>
+            <circle cx="18" cy="18" r="11" fill="url(#gBall)"/>
+            <ellipse cx="14.2" cy="13.5" rx="3.2" ry="2" transform="rotate(-32 14.2 13.5)" fill="#FFFFFF" opacity="0.65"/>
+          </svg>
+        </button>
+
+        <!-- 4. Heart Candy -->
+        <button class="tool-tile" data-tool="candy-heart" data-cat="candy" title="愛心糖" aria-label="愛心糖">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M18 29.5C18 29.5 6.5 22 6.5 13.8C6.5 9.6 9.8 6.8 13.4 6.8C15.8 6.8 17.3 8.1 18 9.6C18.7 8.1 20.2 6.8 22.6 6.8C26.2 6.8 29.5 9.6 29.5 13.8C29.5 22 18 29.5 18 29.5Z" fill="#EF233C"/>
+            <ellipse cx="12.2" cy="12.2" rx="2.4" ry="1.4" transform="rotate(-30 12.2 12.2)" fill="#FFFFFF" opacity="0.5"/>
+          </svg>
+        </button>
+
+        <!-- 5. Star Candy -->
+        <button class="tool-tile" data-tool="candy-star" data-cat="candy" title="星星糖" aria-label="星星糖">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M18 5.5L21.7 13.1L30 14.3L24 20.1L25.4 28.4L18 24.5L10.6 28.4L12 20.1L6 14.3L14.3 13.1L18 5.5Z" fill="#EF233C" stroke="#D11C32" stroke-width="1" stroke-linejoin="round"/>
+            <path d="M18 8.5L20.1 13.2L15.4 14.2L18 8.5Z" fill="#FFFFFF" opacity="0.32"/>
+          </svg>
+        </button>
+
+        <!-- 6. Rainbow Sprinkles -->
+        <button class="tool-tile" data-tool="candy-sprinkles" data-cat="candy" title="彩糖粒" aria-label="彩糖粒">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <rect x="8" y="10" width="9" height="3.8" rx="1.9" transform="rotate(28 8 10)" fill="#4CC9F0"/>
+            <rect x="19" y="8" width="9" height="3.8" rx="1.9" transform="rotate(-24 19 8)" fill="#FFD166"/>
+            <rect x="14" y="17" width="9.5" height="3.8" rx="1.9" transform="rotate(-48 14 17)" fill="#EF233C"/>
+            <rect x="21" y="18" width="9" height="3.8" rx="1.9" transform="rotate(36 21 18)" fill="#38B000"/>
+            <rect x="9" y="23" width="8.5" height="3.8" rx="1.9" transform="rotate(-14 9 23)" fill="#9B5DE5"/>
+            <rect x="18" y="25" width="8.5" height="3.8" rx="1.9" transform="rotate(18 18 25)" fill="#FF9F1C"/>
+          </svg>
+        </button>
+
+        <!-- 7. Candy Cane -->
+        <button class="tool-tile" data-tool="candy-cane" data-cat="candy" title="拐杖糖" aria-label="拐杖糖">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M15 29V13.5C15 9.8 18 7.2 21.5 7.2C24.8 7.2 27.2 9.6 27.2 12.6" stroke="#FFFDF9" stroke-width="5.6" stroke-linecap="round"/>
+            <path d="M15 29V13.5C15 9.8 18 7.2 21.5 7.2C24.8 7.2 27.2 9.6 27.2 12.6" stroke="#E53946" stroke-width="5.6" stroke-linecap="round" stroke-dasharray="4.5 5.2"/>
+            <path d="M15 29V13.5C15 9.8 18 7.2 21.5 7.2C24.8 7.2 27.2 9.6 27.2 12.6" stroke="#D12638" stroke-width="1.2" stroke-linecap="round" opacity="0.25"/>
+          </svg>
+        </button>
+
+        <!-- 8. Lollipop -->
+        <button class="tool-tile" data-tool="candy-lollipop" data-cat="candy" title="棒棒糖" aria-label="棒棒糖">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <line x1="18" y1="20" x2="18" y2="30.5" stroke="#D6C7B8" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="18" cy="14" r="8.8" fill="#FFFDF9" stroke="#E53946" stroke-width="2.2"/>
+            <path d="M18 14C18 11.4 20.5 10.5 22 12C23.6 13.6 22.8 17 19.5 17.8C16 18.6 12.5 16 13.5 12.2C14.4 9 18 7.8 21.2 9.2" stroke="#E53946" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <!-- 9. Christmas Tree -->
+        <button class="tool-tile" data-tool="yard-tree" data-cat="prop" title="聖誕樹" aria-label="聖誕樹">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <rect x="15.5" y="25.5" width="5" height="5" rx="1" fill="#7F4F24"/>
+            <path d="M18 6L26 16.5H22.8L28.2 24.2H24L29.5 27.5H6.5L12 24.2H7.8L13.2 16.5H10L18 6Z" fill="#2EB85C" stroke="#1E8742" stroke-width="1.2" stroke-linejoin="round"/>
+            <circle cx="15.5" cy="15" r="1.6" fill="#FFD166"/>
+            <circle cx="21" cy="19.5" r="1.6" fill="#EF233C"/>
+            <circle cx="14" cy="23" r="1.6" fill="#4CC9F0"/>
+            <circle cx="22" cy="24.5" r="1.5" fill="#FF9F1C"/>
+            <circle cx="18" cy="6" r="2.2" fill="#FFD166"/>
+          </svg>
+        </button>
+
+        <!-- 10. Gingerbread Man -->
+        <button class="tool-tile" data-tool="yard-gingerbread" data-cat="prop" title="薑餅人" aria-label="薑餅人">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="10.8" r="5" fill="#C47432"/>
+            <path d="M9.5 17.5H26.5" stroke="#C47432" stroke-width="4.4" stroke-linecap="round"/>
+            <rect x="13.8" y="15.2" width="8.4" height="10" rx="3.2" fill="#C47432"/>
+            <path d="M15.2 24L13.2 29.5" stroke="#C47432" stroke-width="4.2" stroke-linecap="round"/>
+            <path d="M20.8 24L22.8 29.5" stroke="#C47432" stroke-width="4.2" stroke-linecap="round"/>
+            <circle cx="16.3" cy="10" r="0.9" fill="#FFF"/>
+            <circle cx="19.7" cy="10" r="0.9" fill="#FFF"/>
+            <path d="M16 12.5C17 13.5 19 13.5 20 12.5" stroke="#FFF" stroke-width="1.2" stroke-linecap="round"/>
+            <circle cx="18" cy="18.6" r="1.3" fill="#EF233C"/>
+            <circle cx="18" cy="22.2" r="1.3" fill="#2EC4B6"/>
+          </svg>
+        </button>
+
+        <!-- 11. Snowman -->
+        <button class="tool-tile" data-tool="yard-snowman" data-cat="prop" title="雪人" aria-label="雪人">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="24.8" r="6.2" fill="#F8FBFF" stroke="#CFDCE8" stroke-width="1.3"/>
+            <circle cx="18" cy="16.4" r="4.6" fill="#F8FBFF" stroke="#CFDCE8" stroke-width="1.3"/>
+            <circle cx="18" cy="10" r="3.4" fill="#F8FBFF" stroke="#CFDCE8" stroke-width="1.3"/>
+            <path d="M14.2 13.2H21.8" stroke="#E53946" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M20.2 13.8L21.2 17.5" stroke="#E53946" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="16.8" cy="9.4" r="0.7" fill="#2A2D34"/>
+            <circle cx="19.2" cy="9.4" r="0.7" fill="#2A2D34"/>
+            <path d="M18 10.6L21.5 11.2L18 11.6Z" fill="#FF7B00"/>
+            <circle cx="18" cy="17.5" r="0.8" fill="#2A2D34"/>
+            <circle cx="18" cy="20.4" r="0.8" fill="#2A2D34"/>
+          </svg>
+        </button>
+      </div>
+
     </div>
-
-    <div class="toolbar-group">
-      <button id="btn-select-mode" class="active" title="選取與拖曳物件 (Esc)">🖱️ 選取</button>
-      <div class="divider"></div>
-      <button id="btn-undo" disabled title="復原 (Ctrl+Z)">↩️ 復原</button>
-      <button id="btn-redo" disabled title="重做 (Ctrl+Y)">↪️ 重做</button>
-      <div class="divider"></div>
-      <button id="btn-colliders" title="顯示每個物件的複合碰撞框 (C)">📦 碰撞框</button>
-      <button id="btn-grid" title="顯示雪地對齊格線">📐 格線</button>
-      <div class="divider"></div>
-      <button id="btn-cam-front" title="正面視角">正面</button>
-      <button id="btn-cam-close" title="拉近細看">🔍 拉近</button>
-      <button id="btn-cam-top" title="俯視視角">俯視</button>
-      <button id="btn-cam-reset" title="重置視角">重置</button>
-      <div class="divider"></div>
-      <button id="btn-daynight" title="切換日夜光影">☀️ 白天</button>
-      <button id="btn-photo" title="隱藏介面並拍照下載 PNG">📷 拍照</button>
-      <div class="divider"></div>
-      <button id="btn-export" title="匯出作品 JSON 檔">💾 匯出</button>
-      <button id="btn-import" title="匯入作品 JSON 檔">📂 匯入</button>
-      <button id="btn-clear" class="danger" title="清空整個場景">🗑️ 清空</button>
-      <input type="file" id="file-import" accept=".json,application/json" class="hidden">
-    </div>
-  </header>
-
-  <!-- Left Craft Panel -->
-  <aside class="left-panel" id="left-panel">
-    <nav class="tab-bar" id="tab-bar" aria-label="造景分類"></nav>
-    <div class="panel-scroll" id="tab-content"></div>
-  </aside>
-
-  <!-- Right Inspector Panel -->
-  <aside class="right-panel" id="right-panel">
-    <div id="inspector-content"></div>
-  </aside>
-
-  <!-- Bottom Status Hints -->
-  <footer class="status-bar" id="status-bar">
-    <div class="hint-chip mode-chip" id="mode-status">🖱️ 選取模式 — 點選物件可移動、旋轉、縮放、換色</div>
-    <div class="hint-chip">左鍵：操作｜右鍵拖曳：環繞視角｜Shift+右鍵：平移｜滾輪：縮放｜Q/E：旋轉｜C：碰撞框</div>
-  </footer>
+  </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="flash-overlay"></div>
-
-  <!-- Clear Confirmation Dialog -->
-  <dialog id="clear-dialog">
-    <h3>確定要清空場景嗎？</h3>
-    <p>雪地底盤上的所有薑餅屋、聖誕樹、雪人與裝飾都會被移除。您仍可在清空後按「復原」找回作品。</p>
-    <div class="dialog-actions">
-      <button id="btn-clear-cancel">取消</button>
-      <button id="btn-clear-confirm" class="danger">確定清空</button>
-    </div>
-  </dialog>
 
   <script>
 /*__THREE_JS__*/
