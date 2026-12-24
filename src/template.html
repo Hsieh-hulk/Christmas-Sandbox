@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>聖誕自由創造沙盒 — 3D 薑餅屋與聖誕造景工坊</title>
+  <style>
+    :root {
+      --bg-panel: rgba(24, 18, 22, 0.84);
+      --bg-panel-solid: #1e171b;
+      --bg-card: rgba(255, 248, 240, 0.08);
+      --bg-card-hover: rgba(255, 248, 240, 0.16);
+      --border-soft: rgba(255, 232, 205, 0.16);
+      --border-accent: rgba(245, 193, 108, 0.65);
+      --text-main: #fdf6ee;
+      --text-muted: #cfc1b4;
+      --accent-gold: #f5c16c;
+      --accent-red: #e84a5f;
+      --accent-green: #45b887;
+      --shadow-ui: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --font-sans: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-main);
+      background: #141824;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #scene-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #scene-canvas.mode-place { cursor: crosshair; }
+    #scene-canvas.mode-icing { cursor: crosshair; }
+    #scene-canvas.dragging { cursor: grabbing; }
+
+    /* Top Bar */
+    .topbar {
+      position: fixed;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      height: 46px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-ui);
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .topbar::-webkit-scrollbar { display: none; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.3px;
+      color: var(--accent-gold);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 7px;
+      border-radius: 99px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-soft);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text-main);
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-sm);
+      padding: 5px 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+    }
+    button:hover:not(:disabled) {
+      background: var(--bg-card-hover);
+      border-color: rgba(255, 232, 205, 0.34);
+    }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:focus-visible {
+      outline: 2px solid var(--accent-gold);
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    button.active {
+      background: rgba(245, 193, 108, 0.24);
+      border-color: var(--border-accent);
+      color: #ffe3b0;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #c84b31, #e06d3b);
+      border-color: rgba(255, 210, 170, 0.35);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #d9563b, #ec7b48);
+    }
+    button.danger {
+      background: rgba(232, 74, 95, 0.2);
+      border-color: rgba(232, 74, 95, 0.45);
+      color: #ffb8c1;
+    }
+    button.danger:hover:not(:disabled) {
+      background: rgba(232, 74, 95, 0.36);
+    }
+
+    /* Left Craft Panel */
+    .left-panel {
+      position: fixed;
+      top: 64px;
+      left: 12px;
+      bottom: 44px;
+      width: 284px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-ui);
+      overflow: hidden;
+    }
+
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+      gap: 4px;
+      padding: 8px;
+      background: rgba(0, 0, 0, 0.22);
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .tab-btn {
+      flex-direction: column;
+      justify-content: center;
+      padding: 6px 4px;
+      font-size: 11.5px;
+      gap: 2px;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .tab-btn .tab-ico { font-size: 15px; line-height: 1.1; }
+
+    .panel-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 11px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(245, 193, 108, 0.35) transparent;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-gold);
+      margin: 10px 0 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .section-title:first-child { margin-top: 2px; }
+
+    .item-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .item-card {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 9px 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      text-align: left;
+      gap: 3px;
+      min-height: 60px;
+    }
+    .item-card .card-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    .item-card .card-desc {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .control-box {
+      background: rgba(0, 0, 0, 0.22);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 9px 10px;
+      margin-top: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .slider-head strong { color: var(--text-main); font-weight: 600; }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-gold);
+      cursor: pointer;
+      height: 5px;
+    }
+
+    .swatch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .swatch {
+      width: 24px;
+      height: 24px;
+      min-width: 24px;
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.35);
+    }
+    .swatch.active {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px var(--accent-gold);
+      transform: scale(1.1);
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .pill-row button {
+      font-size: 11.5px;
+      padding: 4px 8px;
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+
+    .quick-action-btn {
+      width: 100%;
+      justify-content: center;
+      padding: 9px 12px;
+      margin-bottom: 8px;
+    }
+
+    /* Right Inspector Panel */
+    .right-panel {
+      position: fixed;
+      top: 64px;
+      right: 12px;
+      width: 244px;
+      max-height: calc(100vh - 114px);
+      z-index: 15;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-ui);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .inspector-empty {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+    .inspector-empty strong { color: var(--accent-gold); }
+
+    .badge-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .stat-pill {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.07);
+      padding: 3px 8px;
+      border-radius: 99px;
+    }
+
+    /* Status / Hint Footer */
+    .status-bar {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      z-index: 14;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .hint-chip {
+      pointer-events: auto;
+      background: rgba(20, 15, 19, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-soft);
+      border-radius: 99px;
+      padding: 5px 13px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .mode-chip {
+      background: rgba(24, 18, 22, 0.9);
+      border-color: var(--border-accent);
+      color: #ffe8bd;
+      font-weight: 600;
+    }
+    .mode-chip.error {
+      background: rgba(110, 20, 32, 0.92);
+      border-color: rgba(255, 120, 138, 0.85);
+      color: #ffe0e5;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      z-index: 40;
+      padding: 8px 16px;
+      border-radius: 99px;
+      background: rgba(26, 20, 24, 0.94);
+      border: 1px solid var(--border-accent);
+      color: #fff6e6;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-ui);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    #toast.warn {
+      border-color: rgba(232, 74, 95, 0.85);
+      color: #ffd2d8;
+    }
+
+    /* Camera flash overlay */
+    #flash-overlay {
+      position: fixed;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 60;
+      transition: opacity 0.35s ease;
+    }
+
+    /* Native Modal Dialog */
+    dialog {
+      background: var(--bg-panel-solid);
+      color: var(--text-main);
+      border: 1px solid var(--border-accent);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      max-width: 380px;
+      width: 90%;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    dialog::backdrop {
+      background: rgba(10, 8, 14, 0.65);
+      backdrop-filter: blur(4px);
+    }
+    dialog h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      color: var(--accent-gold);
+    }
+    dialog p {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+    .checkbox-row input { accent-color: var(--accent-gold); cursor: pointer; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <canvas id="scene-canvas" aria-label="聖誕自由創造沙盒 3D 場景"></canvas>
+  </div>
+
+  <!-- Top Toolbar -->
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <span>🍪 聖誕自由創造沙盒</span>
+      <span class="brand-sub" id="item-count-badge">0 件物件</span>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-select-mode" class="active" title="選取與拖曳物件 (Esc)">🖱️ 選取</button>
+      <div class="divider"></div>
+      <button id="btn-undo" disabled title="復原 (Ctrl+Z)">↩️ 復原</button>
+      <button id="btn-redo" disabled title="重做 (Ctrl+Y)">↪️ 重做</button>
+      <div class="divider"></div>
+      <button id="btn-colliders" title="顯示每個物件的複合碰撞框 (C)">📦 碰撞框</button>
+      <button id="btn-grid" title="顯示雪地對齊格線">📐 格線</button>
+      <div class="divider"></div>
+      <button id="btn-cam-front" title="正面視角">正面</button>
+      <button id="btn-cam-close" title="拉近細看">🔍 拉近</button>
+      <button id="btn-cam-top" title="俯視視角">俯視</button>
+      <button id="btn-cam-reset" title="重置視角">重置</button>
+      <div class="divider"></div>
+      <button id="btn-daynight" title="切換日夜光影">☀️ 白天</button>
+      <button id="btn-photo" title="隱藏介面並拍照下載 PNG">📷 拍照</button>
+      <div class="divider"></div>
+      <button id="btn-export" title="匯出作品 JSON 檔">💾 匯出</button>
+      <button id="btn-import" title="匯入作品 JSON 檔">📂 匯入</button>
+      <button id="btn-clear" class="danger" title="清空整個場景">🗑️ 清空</button>
+      <input type="file" id="file-import" accept=".json,application/json" class="hidden">
+    </div>
+  </header>
+
+  <!-- Left Craft Panel -->
+  <aside class="left-panel" id="left-panel">
+    <nav class="tab-bar" id="tab-bar" aria-label="造景分類"></nav>
+    <div class="panel-scroll" id="tab-content"></div>
+  </aside>
+
+  <!-- Right Inspector Panel -->
+  <aside class="right-panel" id="right-panel">
+    <div id="inspector-content"></div>
+  </aside>
+
+  <!-- Bottom Status Hints -->
+  <footer class="status-bar" id="status-bar">
+    <div class="hint-chip mode-chip" id="mode-status">🖱️ 選取模式 — 點選物件可移動、旋轉、縮放、換色</div>
+    <div class="hint-chip">左鍵：操作｜右鍵拖曳：環繞視角｜Shift+右鍵：平移｜滾輪：縮放｜Q/E：旋轉｜C：碰撞框</div>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="flash-overlay"></div>
+
+  <!-- Clear Confirmation Dialog -->
+  <dialog id="clear-dialog">
+    <h3>確定要清空場景嗎？</h3>
+    <p>雪地底盤上的所有薑餅屋、聖誕樹、雪人與裝飾都會被移除。您仍可在清空後按「復原」找回作品。</p>
+    <div class="dialog-actions">
+      <button id="btn-clear-cancel">取消</button>
+      <button id="btn-clear-confirm" class="danger">確定清空</button>
+    </div>
+  </dialog>
+
+  <script>
+/*__THREE_JS__*/
+  </script>
+  <script>
+/*__APP_JS__*/
+  </script>
+</body>
+</html>
