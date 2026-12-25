@@ -1040,10 +1040,12 @@
     'yard-gingerbread',
     function (item) {
       const group = new THREE.Group();
-      const gb = global.SandboxTextures.getGingerbreadTextures(item.color || '#c2702c');
+      const gb = global.SandboxTextures.getGingerbreadTextures('#c2702c');
       const icingMat = global.SandboxTextures.getIcingMaterial('#fffaf4');
-      const btnMat1 = global.SandboxTextures.getOrnamentMaterial('#ef233c', 'glossy');
-      const btnMat2 = global.SandboxTextures.getOrnamentMaterial('#2ec4b6', 'glossy');
+      const accentHex = item.color || '#ef233c';
+      const btnMat1 = global.SandboxTextures.getOrnamentMaterial(accentHex, 'glossy');
+      const isTeal = accentHex.toLowerCase() === '#2ec4b6';
+      const btnMat2 = global.SandboxTextures.getOrnamentMaterial(isTeal ? '#ffd166' : '#2ec4b6', 'glossy');
 
       // Legs resting flush on y = 0
       for (let s = -1; s <= 1; s += 2) {

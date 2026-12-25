@@ -45,10 +45,23 @@
     'yard-tree': '聖誕樹',
     'yard-gingerbread': '薑餅人',
     'yard-snowman': '雪人',
+    'prop-gift': '禮物盒',
+    'prop-lamp': '復古路燈',
     'icing-freehand': '糖霜'
   };
 
   const SNOW_NAMES = ['關閉', '微雪', '中雪', '大雪'];
+  const THEME_ORDER = ['warm-gold', 'colorful', 'frosty'];
+  const THEME_NAMES = {
+    'warm-gold': '暖金',
+    'colorful': '繽紛',
+    'frosty': '冰雪'
+  };
+  const FIXED_COLOR_TOOLS = new Set(['yard-tree', 'candy-sprinkles', 'prop-lamp']);
+
+  function isGroundProp(tool) {
+    return typeof tool === 'string' && (tool.startsWith('yard-') || tool.startsWith('prop-'));
+  }
 
   // Core house types protected from accidental eraser clicks
   const HOUSE_CORE_CATS = new Set(['house', 'opening']);
@@ -78,6 +91,7 @@
     let ghostGroup = null;
     let ghostItem = null;
     let ghostValid = true;
+    let ghostCacheKey = '';
     const redGhostMat = new THREE.MeshBasicMaterial({
       color: 0xff3b4e,
       transparent: true,
@@ -104,6 +118,8 @@
     let lastY = 0;
     let didDragOrbit = false;
     let isPanning = false;
+    const activePointers = new Map();
+    let lastPinchDist = null;
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
@@ -133,18 +149,41 @@
       return !HOUSE_CORE_CATS.has(item.category);
     }
 
-    function disposeObject(obj) {
+    function disposeObject(obj, disposeMaterials) {
       obj.traverse(function (ch) {
-        if (ch.isMesh && ch.geometry) ch.geometry.dispose();
+        if (ch.isMesh) {
+          if (ch.geometry) ch.geometry.dispose();
+          if (disposeMaterials && ch.material) {
+            if (Array.isArray(ch.material)) {
+              ch.material.forEach(function (m) {
+                if (m && m !== redGhostMat && typeof m.dispose === 'function') m.dispose();
+              });
+            } else if (ch.material !== redGhostMat && typeof ch.material.dispose === 'function') {
+              ch.material.dispose();
+            }
+          }
+        }
+      });
+    }
+
+    function syncObjectNightState(obj, isNight) {
+      obj.traverse(function (ch) {
+        if (ch.userData && ch.userData.nightLight) {
+          ch.intensity = isNight ? (ch.userData.nightIntensity || 1.4) : 0.0;
+        }
+        if (ch.userData && ch.userData.nightEmissive) {
+          ch.material.emissiveIntensity = isNight ? (ch.userData.nightEmissiveIntensity || 1.8) : 0.35;
+        }
       });
     }
 
     function rebuildItemMesh(item, withPop, popDelayMs) {
       if (meshesById[item.id]) {
         itemsGroup.remove(meshesById[item.id]);
-        disposeObject(meshesById[item.id]);
+        disposeObject(meshesById[item.id], false);
       }
       const mesh = Models.buildModel(item);
+      syncObjectNightState(mesh, core.envState.timeOfDay === 'night');
       meshesById[item.id] = mesh;
       itemsGroup.add(mesh);
 
@@ -248,7 +287,25 @@
 
     function raycastGround() {
       const pt = new THREE.Vector3();
-      return raycaster.ray.intersectPlane(groundPlane, pt) ? pt : null;
+      if (!raycaster.ray.intersectPlane(groundPlane, pt)) return null;
+      if (Math.hypot(pt.x, pt.z) > Collision.GROUND_RADIUS + 0.35) return null;
+      return pt;
+    }
+
+    function raycastIcingSurface() {
+      const hit = raycastItems(function (it) {
+        return it.category === 'house' || it.category === 'opening';
+      });
+      if (hit) return hit;
+      const gp = raycastGround();
+      if (gp && Math.hypot(gp.x, gp.z) <= Collision.GROUND_RADIUS - 0.1) {
+        return {
+          point: new THREE.Vector3(gp.x, 0.005, gp.z),
+          normal: new THREE.Vector3(0, 1, 0),
+          itemId: null
+        };
+      }
+      return null;
     }
 
     function eulerFromNormal(localAxis, targetNormal, extraSpin) {
@@ -263,7 +320,7 @@
 
     function computeCandidateAtPointer(ev, jitter) {
       getPointerNdc(ev);
-      const isYard = activeTool.startsWith('yard-');
+      const isYard = isGroundProp(activeTool);
       const isUprightCandy = activeTool === 'candy-cane' || activeTool === 'candy-lollipop';
 
       let scaleVal = 1.0;
@@ -271,6 +328,10 @@
       if (activeTool === 'candy-gumdrop') scaleVal = 1.15;
       if (activeTool === 'candy-peppermint') scaleVal = 1.08;
       if (jitter) scaleVal *= (0.93 + Math.random() * 0.16);
+
+      let itemColor = activeColor;
+      if (activeTool === 'yard-tree') itemColor = '#28a745';
+      else if (activeTool === 'prop-lamp') itemColor = '#24292f';
 
       const cand = {
         id: '__ghost__',
@@ -280,7 +341,7 @@
         pos: [0, 0, 0],
         rot: [0, 0, 0],
         scale: [scaleVal, scaleVal, scaleVal],
-        color: activeTool === 'yard-tree' ? '#28a745' : (activeTool === 'yard-gingerbread' ? '#c4722e' : activeColor),
+        color: itemColor,
         material: 'glossy',
         params: {}
       };
@@ -336,10 +397,11 @@
     function clearGhost() {
       if (ghostGroup) {
         core.scene.remove(ghostGroup);
-        disposeObject(ghostGroup);
+        disposeObject(ghostGroup, true);
         ghostGroup = null;
       }
       ghostItem = null;
+      ghostCacheKey = '';
     }
 
     function updateGhostAtPointer(ev) {
@@ -357,7 +419,7 @@
       let valid = distR <= Collision.GROUND_RADIUS;
 
       // Only run solid overlap check for big yard props on snow; candies can be layered playfully!
-      if (valid && activeTool.startsWith('yard-')) {
+      if (valid && isGroundProp(activeTool)) {
         const chk = Collision.checkPlacement(cand, sceneData.items, null);
         if (chk.collides) valid = false;
       }
@@ -365,33 +427,40 @@
       ghostItem = cand;
       ghostValid = valid;
 
-      if (ghostGroup) {
-        core.scene.remove(ghostGroup);
-        disposeObject(ghostGroup);
-      }
-      ghostGroup = Models.buildModel(cand);
-      ghostGroup.traverse(function (ch) {
-        if (ch.isMesh) {
-          ch.castShadow = false;
-          ch.receiveShadow = false;
-          if (!valid) {
-            ch.material = redGhostMat;
-          } else if (Array.isArray(ch.material)) {
-            ch.material = ch.material.map(function (m) {
-              const c = m.clone();
+      const cacheKey = activeTool + '|' + cand.color + '|' + (valid ? '1' : '0');
+      if (!ghostGroup || ghostCacheKey !== cacheKey) {
+        if (ghostGroup) {
+          core.scene.remove(ghostGroup);
+          disposeObject(ghostGroup, true);
+        }
+        ghostGroup = Models.buildModel(cand);
+        ghostGroup.traverse(function (ch) {
+          if (ch.isMesh) {
+            ch.castShadow = false;
+            ch.receiveShadow = false;
+            if (!valid) {
+              ch.material = redGhostMat;
+            } else if (Array.isArray(ch.material)) {
+              ch.material = ch.material.map(function (m) {
+                const c = m.clone();
+                c.transparent = true;
+                c.opacity = 0.65;
+                return c;
+              });
+            } else {
+              const c = ch.material.clone();
               c.transparent = true;
               c.opacity = 0.65;
-              return c;
-            });
-          } else {
-            const c = ch.material.clone();
-            c.transparent = true;
-            c.opacity = 0.65;
-            ch.material = c;
+              ch.material = c;
+            }
           }
-        }
-      });
-      core.scene.add(ghostGroup);
+        });
+        ghostCacheKey = cacheKey;
+        core.scene.add(ghostGroup);
+      }
+      ghostGroup.position.set(cand.pos[0], cand.pos[1], cand.pos[2]);
+      ghostGroup.rotation.set(cand.rot[0], cand.rot[1], cand.rot[2]);
+      ghostGroup.scale.set(cand.scale[0], cand.scale[1], cand.scale[2]);
     }
 
     // ----- Eraser Hover Highlight -----
@@ -457,6 +526,15 @@
     canvas.addEventListener('pointerdown', function (ev) {
       closeAllPopovers();
       canvas.setPointerCapture(ev.pointerId);
+      activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        isDrawingIcing = false;
+        clearDrawPreview();
+        clearGhost();
+        return;
+      }
       pointerDown = true;
       pointerButton = ev.button;
       downX = ev.clientX;
@@ -472,12 +550,10 @@
         return;
       }
 
-      // Left press in Icing mode: if pressing on house, start piping immediately!
+      // Left press in Icing mode: draw on house surfaces OR snow ground!
       if (ev.button === 0 && mode === 'icing') {
         getPointerNdc(ev);
-        const hit = raycastItems(function (it) {
-          return it.category === 'house' || it.category === 'opening';
-        });
+        const hit = raycastIcingSurface();
         if (hit) {
           const startPt = hit.point.clone().addScaledVector(hit.normal, icingRadius * 0.65);
           isDrawingIcing = true;
@@ -490,6 +566,21 @@
     });
 
     canvas.addEventListener('pointermove', function (ev) {
+      if (activePointers.has(ev.pointerId)) {
+        activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
+      if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (lastPinchDist !== null && dist > 1) {
+          core.orbit.radius *= lastPinchDist / dist;
+          core.orbit.update();
+        }
+        lastPinchDist = dist;
+        didDragOrbit = true;
+        return;
+      }
+
       const dx = ev.clientX - lastX;
       const dy = ev.clientY - lastY;
       lastX = ev.clientX;
@@ -498,9 +589,7 @@
       if (pointerDown) {
         if (isDrawingIcing) {
           getPointerNdc(ev);
-          const hit = raycastItems(function (it) {
-            return it.category === 'house' || it.category === 'opening';
-          });
+          const hit = raycastIcingSurface();
           if (hit) {
             const pt = hit.point.clone().addScaledVector(hit.normal, icingRadius * 0.65);
             const last = drawPointsWorld[drawPointsWorld.length - 1];
@@ -541,6 +630,14 @@
     });
 
     function handlePointerRelease(ev) {
+      if (ev && activePointers.has(ev.pointerId)) {
+        activePointers.delete(ev.pointerId);
+      } else if (!ev) {
+        activePointers.clear();
+      }
+      if (activePointers.size < 2) {
+        lastPinchDist = null;
+      }
       if (!pointerDown) return;
       const wasLeft = pointerButton === 0;
       const wasDrag = didDragOrbit;
@@ -576,10 +673,16 @@
           getPointerNdc(ev);
           const hit = raycastItems(isRemovableItem);
           if (hit && hit.item) {
+            const removeId = hit.item.id;
             setEraserHighlight(null);
             storage.pushCheckpoint(getSceneSnapshot());
-            sceneData.items = sceneData.items.filter(function (it) { return it.id !== hit.item.id; });
-            rebuildAllMeshes();
+            sceneData.items = sceneData.items.filter(function (it) { return it.id !== removeId; });
+            if (meshesById[removeId]) {
+              itemsGroup.remove(meshesById[removeId]);
+              disposeObject(meshesById[removeId], false);
+              delete meshesById[removeId];
+            }
+            delete popAnims[removeId];
             storage.scheduleAutoSave();
           } else {
             const wallHit = raycastItems(null);
@@ -596,7 +699,7 @@
             showToast('請放在雪地或薑餅屋上喔！');
             return;
           }
-          if (activeTool.startsWith('yard-')) {
+          if (isGroundProp(activeTool)) {
             const chk = Collision.checkPlacement(cand, sceneData.items, null);
             if (chk.collides) {
               showToast('這裡已經有物件了，換個空位試試！');
@@ -611,6 +714,7 @@
           cand.id = Schema.generateId(cand.category);
           sceneData.items.push(cand);
           rebuildItemMesh(cand, true, 0);
+          clearGhost();
           storage.scheduleAutoSave();
           return;
         }
@@ -635,10 +739,14 @@
     // ----- House Style Switching & Reset -----
     function applyHouseStyle(styleId, saveUndo) {
       if (saveUndo) storage.pushCheckpoint(getSceneSnapshot());
+      if (mode === 'eraser') {
+        mode = 'place';
+      }
       currentHouseStyle = styleId;
       sceneData.items = Models.createHousePreset(styleId, 0, 0);
       rebuildAllMeshes();
       syncHouseStyleUI();
+      updateToolUI();
       storage.scheduleAutoSave();
 
       // Frame camera pleasantly so the entire floating snow island sits cleanly above the dock!
@@ -683,17 +791,19 @@
         .map(function (it) { return meshesById[it.id]; })
         .filter(Boolean);
 
-      // 1. Scatter 20-26 colorful candies across BOTH roof slopes & ridge via downward raycasts!
+      // 1. Scatter 20-24 colorful candies across BOTH roof slopes (inset from eaves icing trim!)
       if (roofMeshes.length > 0) {
         const downRay = new THREE.Raycaster();
         const usedPts = [];
         for (let attempt = 0; attempt < 90 && added.length < 24; attempt++) {
-          const rx = (Math.random() - 0.5) * 3.3;
-          const rz = (Math.random() - 0.5) * 2.7;
+          const rx = (Math.random() - 0.5) * 2.8;
+          const rz = (Math.random() - 0.5) * 2.2;
           downRay.set(new THREE.Vector3(rx, 8, rz), new THREE.Vector3(0, -1, 0));
           const hits = downRay.intersectObjects(roofMeshes, true);
           if (hits.length === 0) continue;
           const h = hits[0];
+          const n = getWorldNormal(h);
+          if (n.y < 0.45) continue;
           let tooClose = false;
           for (let u = 0; u < usedPts.length; u++) {
             if (usedPts[u].distanceTo(h.point) < 0.44) { tooClose = true; break; }
@@ -701,7 +811,6 @@
           if (tooClose) continue;
           usedPts.push(h.point.clone());
 
-          const n = getWorldNormal(h);
           const type = pick(candyTypes);
           const sc = (type === 'candy-pearl' ? 1.35 : 1.15) * (0.92 + Math.random() * 0.28);
           added.push({
@@ -726,6 +835,8 @@
         { type: 'yard-tree', cat: 'prop', count: 2 },
         { type: 'yard-snowman', cat: 'prop', count: 2 },
         { type: 'yard-gingerbread', cat: 'prop', count: 1 },
+        { type: 'prop-gift', cat: 'prop', count: 1 },
+        { type: 'prop-lamp', cat: 'prop', count: 1 },
         { type: 'candy-cane', cat: 'candy', count: 2 },
         { type: 'candy-lollipop', cat: 'candy', count: 2 }
       ];
@@ -733,24 +844,28 @@
       for (let g = 0; g < yardPlan.length; g++) {
         const spec = yardPlan[g];
         for (let k = 0; k < spec.count; k++) {
-          for (let tries = 0; tries < 36; tries++) {
+          for (let tries = 0; tries < 40; tries++) {
             const ang = Math.random() * Math.PI * 2;
             const r = minR + Math.random() * (maxR - minR);
             const px = Math.cos(ang) * r;
             const pz = Math.sin(ang) * r;
-            // Keep clear of house footprint & front cookie walkway & bottom-front dock shadow zone
+            // Keep clear of house footprint, back-left blind spot, walkway & bottom dock shadow zone
             if (currentHouseStyle !== 'empty') {
               if (Math.abs(px) < 2.05 && Math.abs(pz) < 1.85) continue;
               if (Math.abs(px) < 0.95 && pz > 0.8 && pz < 3.2) continue;
               if (pz > 2.65) continue;
+              if (pz <= -1.35 && Math.abs(px) <= 2.35) continue;
             }
 
             const sc = spec.type === 'yard-tree'
               ? (0.78 + Math.random() * 0.24)
-              : (spec.type.startsWith('candy-') ? (1.15 + Math.random() * 0.25) : (0.82 + Math.random() * 0.16));
+              : (spec.type === 'prop-lamp' ? 0.92 : (spec.type.startsWith('candy-') ? (1.15 + Math.random() * 0.25) : (0.82 + Math.random() * 0.16)));
             const yaw = spec.type === 'candy-cane'
               ? 0.25 + (Math.random() - 0.5) * 0.8
               : Math.atan2(px, pz) + (Math.random() - 0.5) * 0.4;
+            let propColor = pick(festiveColors);
+            if (spec.type === 'yard-tree') propColor = '#229c46';
+            else if (spec.type === 'prop-lamp') propColor = '#24292f';
             const cand = {
               id: Schema.generateId(spec.cat),
               category: spec.cat,
@@ -759,7 +874,7 @@
               pos: [px, 0, pz],
               rot: [0, yaw, 0],
               scale: [sc, sc, sc],
-              color: spec.type === 'yard-tree' ? '#229c46' : (spec.type === 'yard-gingerbread' ? '#c4722e' : pick(festiveColors)),
+              color: propColor,
               material: 'glossy',
               params: {}
             };
@@ -794,6 +909,21 @@
       const ctx = outC.getContext('2d');
       ctx.drawImage(src, 0, 0);
 
+      // Subtle corner watermark
+      const wmSize = Math.max(16, Math.round(outC.height * 0.022));
+      const pad = Math.round(wmSize * 1.15);
+      const year = new Date().getFullYear();
+      ctx.save();
+      ctx.font = '600 ' + wmSize + 'px "Microsoft JhengHei", "PingFang TC", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.shadowColor = 'rgba(25, 20, 18, 0.45)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 1;
+      ctx.fillStyle = 'rgba(255, 252, 247, 0.85)';
+      ctx.fillText('薑餅屋聖誕工坊 · ' + year, outC.width - pad, outC.height - pad);
+      ctx.restore();
+
       const flash = document.getElementById('flash-overlay');
       flash.style.opacity = '0.72';
       setTimeout(function () { flash.style.opacity = '0'; }, 90);
@@ -812,15 +942,18 @@
     const housePopover = document.getElementById('house-popover');
     const colorPopover = document.getElementById('color-popover');
     const morePopover = document.getElementById('more-popover');
+    const helpPopover = document.getElementById('help-popover');
     const btnHouseStyle = document.getElementById('btn-house-style');
     const btnIcing = document.getElementById('btn-tool-icing');
     const btnEraser = document.getElementById('btn-eraser');
+    const btnColorPicker = document.getElementById('btn-color-picker');
     const colorDotPreview = document.getElementById('color-dot-preview');
 
     function closeAllPopovers() {
       housePopover.classList.remove('open');
       colorPopover.classList.remove('open');
       morePopover.classList.remove('open');
+      helpPopover.classList.remove('open');
       btnHouseStyle.classList.remove('open');
     }
 
@@ -831,6 +964,10 @@
       });
       btnIcing.classList.toggle('active', mode === 'icing');
       btnEraser.classList.toggle('active-eraser', mode === 'eraser');
+
+      const isFixedColor = mode === 'place' && FIXED_COLOR_TOOLS.has(activeTool);
+      btnColorPicker.classList.toggle('color-muted', isFixedColor);
+      btnColorPicker.title = isFixedColor ? '此道具使用固定配色' : '切換糖霜與糖果顏色';
 
       canvas.classList.toggle('mode-icing', mode === 'icing');
       canvas.classList.toggle('mode-eraser', mode === 'eraser');
@@ -887,7 +1024,7 @@
       closeAllPopovers();
       mode = 'icing';
       updateToolUI();
-      showToast('✍️ 在屋頂或牆面上拖曳即可擠糖霜');
+      showToast('✍️ 在屋頂、牆面或雪地上拖曳即可擠糖霜');
     });
 
     // Bind Color picker button
@@ -958,16 +1095,10 @@
       const isNight = core.envState.timeOfDay === 'night';
       btnDN.textContent = isNight ? '🌙' : '☀️';
       btnDN.classList.toggle('active', isNight);
+      document.getElementById('theme-label').textContent = THEME_NAMES[core.envState.theme] || '暖金';
       document.getElementById('snow-label').textContent = SNOW_NAMES[Math.round(core.envState.snowIntensity)] || '微雪';
 
-      itemsGroup.traverse(function (obj) {
-        if (obj.userData && obj.userData.nightLight) {
-          obj.intensity = isNight ? (obj.userData.nightIntensity || 1.4) : 0.0;
-        }
-        if (obj.userData && obj.userData.nightEmissive) {
-          obj.material.emissiveIntensity = isNight ? (obj.userData.nightEmissiveIntensity || 1.8) : 0.35;
-        }
-      });
+      syncObjectNightState(itemsGroup, isNight);
     }
 
     document.getElementById('btn-daynight').addEventListener('click', function () {
@@ -984,11 +1115,28 @@
       takePhotoSnapshot();
     });
 
+    document.getElementById('btn-help').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      const willOpen = !helpPopover.classList.contains('open');
+      closeAllPopovers();
+      if (willOpen) helpPopover.classList.add('open');
+    });
+
     document.getElementById('btn-more').addEventListener('click', function (ev) {
       ev.stopPropagation();
       const willOpen = !morePopover.classList.contains('open');
       closeAllPopovers();
       if (willOpen) morePopover.classList.add('open');
+    });
+
+    document.getElementById('btn-theme-cycle').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      const curIdx = THEME_ORDER.indexOf(core.envState.theme);
+      const nextTheme = THEME_ORDER[(curIdx + 1) % THEME_ORDER.length];
+      core.applyEnvironment(nextTheme, core.envState.timeOfDay, core.envState.snowIntensity);
+      syncEnvironmentUI();
+      storage.scheduleAutoSave();
+      showToast('🎨 已切換為「' + THEME_NAMES[nextTheme] + '」色調');
     });
 
     document.getElementById('btn-snow-cycle').addEventListener('click', function (ev) {
@@ -1034,7 +1182,7 @@
 
     // Close popovers when clicking outside
     document.addEventListener('click', function (ev) {
-      if (!ev.target.closest('.dock') && !ev.target.closest('.top-utils') && !ev.target.closest('#more-popover')) {
+      if (!ev.target.closest('.dock') && !ev.target.closest('.top-utils') && !ev.target.closest('#more-popover') && !ev.target.closest('#help-popover')) {
         closeAllPopovers();
       }
     });

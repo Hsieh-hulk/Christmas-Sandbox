@@ -289,6 +289,11 @@
     nightWarmGlow.position.set(0, 2.2, 0.5);
     scene.add(nightWarmGlow);
 
+    // Soft front-facing warm fill so gingerbread facade stays legible at night
+    const nightFrontFill = new THREE.PointLight(0xffd29d, 0, 12, 1.6);
+    nightFrontFill.position.set(1.8, 2.6, 5.0);
+    scene.add(nightFrontFill);
+
     // ----- Soft Pillowy Floating Snow Island Baseplate -----
     const groundGroup = new THREE.Group();
     groundGroup.name = 'snow_baseplate';
@@ -396,6 +401,7 @@
       starMat.opacity = isNight ? 0.92 : 0.0;
       moonMesh.material.opacity = isNight ? 0.94 : 0.0;
       nightWarmGlow.intensity = isNight ? 0.85 : 0.0;
+      nightFrontFill.intensity = isNight ? 0.65 : 0.0;
       renderer.toneMappingExposure = isNight ? 0.98 : 0.92;
       if (dayEnvTex && nightEnvTex) {
         scene.environment = isNight ? nightEnvTex : dayEnvTex;
