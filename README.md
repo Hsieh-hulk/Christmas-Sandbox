@@ -2,7 +2,8 @@
 
 輕鬆上手的 3D 聖誕薑餅屋裝飾沙盒，可選擇 5 種屋型並自由擠上立體糖霜、貼滿糖果、擺放庭院節慶道具與切換日夜氛圍。
 
-> 開箱即用：**單一離線網頁檔** [`christmas-sandbox.html`](./christmas-sandbox.html)，完整內嵌 Three.js，無需伺服器與網路，在電腦上用瀏覽器雙擊即可開始創作。
+> 公開網頁入口：[`index.html`](./index.html)（適用 GitHub Pages 直接託管）。  
+> 開箱即用：**單一離線網頁檔** [`christmas-sandbox.html`](./christmas-sandbox.html)，完整內嵌 Three.js 與網頁圖示，無需伺服器與網路，在電腦上用瀏覽器雙擊即可開始創作。
 
 ---
 
@@ -18,6 +19,7 @@
   - **日夜光影切換**：晴朗冬日與溫馨聖誕夜（含窗戶暖光、正面補光與路燈照明）。
   - **3 種色調風格**：暖金、繽紛、冰雪。
   - **4 段飄雪強度**：關閉、微雪、中雪、大雪。
+- **首次進入 1 分鐘操作範例**：僅在第一次開啟網頁時自動播放 6 段式互動操作導覽（視角旋轉、糖果裝飾、立體糖霜、庭院道具旋轉、日夜光影與拍照），重新整理或下次造訪不再主動跳出；之後可隨時點擊右上角「`▶`」按鈕或「`?`」選單手動開啟，支援暫停、跳過、進度條跳轉，且不影響已儲存作品。
 - **保存與拍照**：
   - 作品自動存入瀏覽器 `localStorage`，並支援匯出／匯入獨立格式 `.json` 作品檔。
   - 內建 PNG 拍照留念，輸出含右下角典雅年份浮水印。
@@ -41,8 +43,11 @@
 
 ## 專案結構與資料格式
 
-- `christmas-sandbox.html`：已內嵌 Three.js（r147）的單一離線執行檔。
-- `build.ps1`：將 `vendor/three.min.js`、`src/template.html` 與 `src/js/*.js` 打包為單一 HTML 的建置腳本。
+- `index.html`：GitHub Pages 公開部署入口檔（與 `christmas-sandbox.html` 由 `build.ps1` 同步產生）。
+- `christmas-sandbox.html`：已內嵌 Three.js（r147）與網頁圖示的單一離線執行檔。
+- `.nojekyll`：停用 GitHub Pages 的 Jekyll 處理，確保靜態資源直接發布。
+- `assets/favicon.png`：網頁圖示與分享縮圖原始檔。
+- `build.ps1`：將 `vendor/three.min.js`、`assets/favicon.png`、`src/template.html` 與 `src/js/*.js` 打包為 `index.html` 與 `christmas-sandbox.html` 的建置腳本。
 - `src/js/00-schema.js`：獨立的作品資料格式（`christmas-sandbox-scene` v1），包含 `meta`、`environment`、`camera` 與結構化 `items`。
 - `src/js/01-textures.js`：程序化材質（薑餅焦邊與氣孔、糖霜光澤、糖粒、薄荷螺旋、雪地微晶、松針、針織紋理、發光玻璃）。
 - `src/js/02-collision.js`：3D 複合碰撞引擎（OBB 15 軸 SAT、球體、圓柱體）。
@@ -52,3 +57,10 @@
 - `src/js/06-models-props.js`：完整 10 種庭院與掛牆道具模型（禮物盒、復古路燈、馴鹿、雪橇、聖誕老人、小松樹、積雪木柵欄、聖誕花圈、聖誕襪、蒸氣小火車）。
 - `src/js/07-history-storage.js`：復原／重做、自動儲存與 JSON 匯出／匯入。
 - `src/js/08-app.js`：主互動控制器與介面綁定。
+- `src/js/09-onboarding-tour.js`：首次進入的 1 分鐘操作範例播放器（虛擬游標、步驟重點提示、進度條跳轉與友善結尾卡片）。
+
+---
+
+## 素材與圖示來源
+
+- 網頁圖示：[Santa gift icons created by Bahu Icons - Flaticon](https://www.flaticon.com/free-icon/santa-gift_17110248)（作者：[Bahu Icons](https://www.flaticon.com/authors/bahu-icons)）。

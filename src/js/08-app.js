@@ -120,6 +120,8 @@
     const popAnims = Object.create(null);
 
     // Tool State
+    let isDemoMode = false;
+    let savedBeforeDemo = null;
     let mode = 'place'; // 'place' | 'icing' | 'eraser'
     let activeTab = 'decor'; // 'decor' | 'yard'
     let activeTool = 'candy-gumdrop';
@@ -289,7 +291,8 @@
       function (st) {
         document.getElementById('btn-undo').disabled = !st.canUndo;
         document.getElementById('btn-redo').disabled = !st.canRedo;
-      }
+      },
+      function () { return !isDemoMode; }
     );
 
     // ----- Raycasting & Placement Helpers -----
@@ -618,6 +621,7 @@
     canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
 
     canvas.addEventListener('pointerdown', function (ev) {
+      if (isDemoMode) return;
       closeAllPopovers();
       canvas.setPointerCapture(ev.pointerId);
       activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -660,6 +664,7 @@
     });
 
     canvas.addEventListener('pointermove', function (ev) {
+      if (isDemoMode) return;
       if (activePointers.has(ev.pointerId)) {
         activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       }
@@ -724,6 +729,7 @@
     });
 
     function handlePointerRelease(ev) {
+      if (isDemoMode) return;
       if (ev && activePointers.has(ev.pointerId)) {
         activePointers.delete(ev.pointerId);
       } else if (!ev) {
@@ -826,9 +832,20 @@
 
     canvas.addEventListener('wheel', function (ev) {
       ev.preventDefault();
+      if (isDemoMode) return;
       core.orbit.radius *= (1 + ev.deltaY * 0.001);
       core.orbit.update();
     }, { passive: false });
+
+    function getDefaultCameraForStyle(styleId) {
+      if (styleId === 'tower') {
+        return { target: [0, 1.15, 0], radius: 11.4, theta: 0.38, phi: 1.08 };
+      }
+      if (styleId === 'manor') {
+        return { target: [0, 0.82, 0], radius: 11.4, theta: 0.38, phi: 1.07 };
+      }
+      return { target: [0, 0.58, 0], radius: 10.8, theta: 0.38, phi: 1.07 };
+    }
 
     // ----- House Style Switching & Reset -----
     function applyHouseStyle(styleId, saveUndo) {
@@ -844,13 +861,7 @@
       storage.scheduleAutoSave();
 
       // Frame camera pleasantly so the entire floating snow island sits cleanly above the dock!
-      if (styleId === 'tower') {
-        core.orbit.setState({ target: [0, 1.15, 0], radius: 11.4, theta: 0.38, phi: 1.08 });
-      } else if (styleId === 'manor') {
-        core.orbit.setState({ target: [0, 0.82, 0], radius: 11.4, theta: 0.38, phi: 1.07 });
-      } else {
-        core.orbit.setState({ target: [0, 0.58, 0], radius: 10.8, theta: 0.38, phi: 1.07 });
-      }
+      core.orbit.setState(getDefaultCameraForStyle(styleId));
     }
 
     function syncHouseStyleUI() {
@@ -1047,6 +1058,46 @@
     const btnEraser = document.getElementById('btn-eraser');
     const btnColorPicker = document.getElementById('btn-color-picker');
     const colorDotPreview = document.getElementById('color-dot-preview');
+    const colorDotCanvas = document.getElementById('color-dot-canvas');
+
+    function paintSwatchCanvas(cv, hex) {
+      if (!cv) return;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return;
+      const w = cv.width;
+      const h = cv.height;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const r = Math.min(w, h) * 0.5 - 1;
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+
+      ctx.fillStyle = hex;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle glossy top-left highlight (kept off center pixel so center matches true hex)
+      const gloss = ctx.createRadialGradient(w * 0.28, h * 0.24, 1, w * 0.28, h * 0.24, w * 0.34);
+      gloss.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
+      gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = gloss;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle inner edge ring so pure white #fffaf4 reads clearly on any background
+      ctx.strokeStyle = 'rgba(74, 53, 37, 0.22)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 1.25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function setColorPreviewHex(hex) {
+      paintSwatchCanvas(colorDotCanvas, hex);
+    }
 
     function closeAllPopovers() {
       housePopover.classList.remove('open');
@@ -1067,6 +1118,8 @@
       const isFixedColor = mode === 'place' && FIXED_COLOR_TOOLS.has(activeTool);
       btnColorPicker.classList.toggle('color-muted', isFixedColor);
       btnColorPicker.title = isFixedColor ? '此道具使用固定配色' : '切換糖霜與糖果顏色';
+      const fixedHint = document.getElementById('color-fixed-hint');
+      if (fixedHint) fixedHint.classList.toggle('hidden', !isFixedColor);
 
       canvas.classList.toggle('mode-icing', mode === 'icing');
       canvas.classList.toggle('mode-eraser', mode === 'eraser');
@@ -1111,24 +1164,31 @@
       });
     });
 
-    // Build Color Swatch Popover
+    // Build Color Swatch Popover (true-color <canvas> circles immune to dark-mode CSS inversion)
     const swatchGrid = document.getElementById('swatch-grid');
     COLOR_SWATCHES.forEach(function (sw) {
       const b = document.createElement('button');
       b.className = 'swatch-btn' + (sw.hex === activeColor ? ' active' : '');
-      b.style.background = sw.hex;
+      b.setAttribute('data-hex', sw.hex);
       b.title = sw.name;
       b.setAttribute('aria-label', sw.name);
+      const swCv = document.createElement('canvas');
+      swCv.width = 64;
+      swCv.height = 64;
+      swCv.setAttribute('aria-hidden', 'true');
+      paintSwatchCanvas(swCv, sw.hex);
+      b.appendChild(swCv);
       b.addEventListener('click', function (ev) {
         ev.stopPropagation();
         activeColor = sw.hex;
-        colorDotPreview.style.background = sw.hex;
+        setColorPreviewHex(sw.hex);
         swatchGrid.querySelectorAll('.swatch-btn').forEach(function (el) { el.classList.remove('active'); });
         b.classList.add('active');
         colorPopover.classList.remove('open');
       });
       swatchGrid.appendChild(b);
     });
+    setColorPreviewHex(activeColor);
 
     // Icing size pills inside color popover
     document.querySelectorAll('.size-pill').forEach(function (pill) {
@@ -1278,7 +1338,7 @@
 
     document.getElementById('btn-cam-reset').addEventListener('click', function () {
       closeAllPopovers();
-      core.orbit.setState({ target: [0, 0.58, 0], radius: 10.8, theta: 0.38, phi: 1.07 });
+      core.orbit.setState(getDefaultCameraForStyle(currentHouseStyle));
     });
 
     document.getElementById('btn-export').addEventListener('click', function () {
@@ -1318,6 +1378,7 @@
 
     // Keyboard Shortcuts
     window.addEventListener('keydown', function (ev) {
+      if (isDemoMode) return;
       if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
       const key = ev.key.toLowerCase();
       if ((ev.ctrlKey || ev.metaKey) && key === 'z' && !ev.shiftKey) {
@@ -1381,16 +1442,250 @@
     syncEnvironmentUI();
     animate();
 
+    function enterDemoMode() {
+      savedBeforeDemo = {
+        scene: Schema.deepClone(getSceneSnapshot()),
+        mode: mode,
+        activeTab: activeTab,
+        activeTool: activeTool,
+        activeCategory: activeCategory,
+        activeColor: activeColor
+      };
+      isDemoMode = true;
+      closeAllPopovers();
+      clearGhost();
+      setEraserHighlight(null);
+      clearDrawPreview();
+    }
+
+    function exitDemoMode(restoreSaved) {
+      isDemoMode = false;
+      closeAllPopovers();
+      clearGhost();
+      setEraserHighlight(null);
+      clearDrawPreview();
+
+      if (restoreSaved && savedBeforeDemo) {
+        applySceneSnapshot(savedBeforeDemo.scene);
+        if (savedBeforeDemo.scene.camera) {
+          core.orbit.setState(savedBeforeDemo.scene.camera);
+        }
+        mode = savedBeforeDemo.mode;
+        activeTab = savedBeforeDemo.activeTab;
+        activeTool = savedBeforeDemo.activeTool;
+        activeCategory = savedBeforeDemo.activeCategory;
+        activeColor = savedBeforeDemo.activeColor;
+        setColorPreviewHex(activeColor);
+        swatchGrid.querySelectorAll('.swatch-btn').forEach(function (el) {
+          el.classList.toggle('active', el.getAttribute('data-hex') === activeColor);
+        });
+        setActiveTab(activeTab);
+        updateToolUI();
+        syncEnvironmentUI();
+      } else {
+        currentHouseStyle = 'cottage';
+        sceneData.items = Models.createHousePreset('cottage', 0, 0);
+        core.applyEnvironment('warm-gold', 'day', 1);
+        rebuildAllMeshes();
+        syncHouseStyleUI();
+        core.orbit.setState(getDefaultCameraForStyle('cottage'));
+        mode = 'place';
+        activeColor = '#ef233c';
+        setColorPreviewHex(activeColor);
+        swatchGrid.querySelectorAll('.swatch-btn').forEach(function (el) {
+          el.classList.toggle('active', el.getAttribute('data-hex') === activeColor);
+        });
+        setActiveTab('decor');
+        selectDecorationTool('candy-gumdrop', 'candy');
+        storage.clearHistory();
+      }
+      savedBeforeDemo = null;
+    }
+
+    function demoLoadBaseCottage() {
+      clearGhost();
+      currentHouseStyle = 'cottage';
+      sceneData.items = Models.createHousePreset('cottage', 0, 0);
+      core.applyEnvironment('warm-gold', 'day', 1);
+      rebuildAllMeshes();
+      syncHouseStyleUI();
+      core.scene.updateMatrixWorld(true);
+    }
+
+    function demoSetGhost(itemSpec) {
+      if (!itemSpec) {
+        clearGhost();
+        return;
+      }
+      const cacheKey = 'demo|' + itemSpec.type + '|' + (itemSpec.color || '#ffffff');
+      if (!ghostGroup || ghostCacheKey !== cacheKey) {
+        if (ghostGroup) {
+          core.scene.remove(ghostGroup);
+          disposeObject(ghostGroup, true);
+        }
+        ghostGroup = Models.buildModel(itemSpec);
+        ghostGroup.traverse(function (ch) {
+          if (ch.isMesh) {
+            ch.castShadow = false;
+            ch.receiveShadow = false;
+            if (Array.isArray(ch.material)) {
+              ch.material = ch.material.map(function (m) {
+                const c = m.clone();
+                c.transparent = true;
+                c.opacity = 0.62;
+                return c;
+              });
+            } else {
+              const c = ch.material.clone();
+              c.transparent = true;
+              c.opacity = 0.62;
+              ch.material = c;
+            }
+          }
+        });
+        ghostCacheKey = cacheKey;
+        core.scene.add(ghostGroup);
+      }
+      ghostItem = Schema.deepClone(itemSpec);
+      ghostGroup.position.set(itemSpec.pos[0], itemSpec.pos[1], itemSpec.pos[2]);
+      ghostGroup.rotation.set(itemSpec.rot[0], itemSpec.rot[1], itemSpec.rot[2]);
+      ghostGroup.scale.set(itemSpec.scale[0], itemSpec.scale[1], itemSpec.scale[2]);
+    }
+
+    function demoRaycastRoof(rx, rz) {
+      core.scene.updateMatrixWorld(true);
+      const roofMeshes = sceneData.items
+        .filter(function (it) { return it.type === 'roof-gable'; })
+        .map(function (it) { return meshesById[it.id]; })
+        .filter(Boolean);
+      if (roofMeshes.length === 0) return null;
+      const downRay = new THREE.Raycaster(new THREE.Vector3(rx, 8, rz), new THREE.Vector3(0, -1, 0));
+      const hits = downRay.intersectObjects(roofMeshes, true);
+      if (hits.length === 0) return null;
+      const h = hits[0];
+      const n = getWorldNormal(h);
+      return {
+        point: [h.point.x, h.point.y, h.point.z],
+        normal: [n.x, n.y, n.z],
+        parentId: h.object.userData.itemId || null
+      };
+    }
+
+    function demoAddItem(itemSpec, withPop) {
+      const item = Schema.deepClone(itemSpec);
+      if (!item.id) item.id = Schema.generateId(item.category || 'demo');
+      sceneData.items.push(item);
+      rebuildItemMesh(item, Boolean(withPop), 0);
+      return item.id;
+    }
+
+    function demoUpdateItem(id, updaterFn) {
+      const item = getItemById(id);
+      if (!item) return false;
+      updaterFn(item);
+      rebuildItemMesh(item, false, 0);
+      return true;
+    }
+
+    function demoRemoveItemsByPrefix(prefix) {
+      const keep = [];
+      for (let i = 0; i < sceneData.items.length; i++) {
+        const it = sceneData.items[i];
+        if (typeof it.id === 'string' && it.id.indexOf(prefix) === 0) {
+          if (meshesById[it.id]) {
+            itemsGroup.remove(meshesById[it.id]);
+            disposeObject(meshesById[it.id], false);
+            delete meshesById[it.id];
+          }
+          delete popAnims[it.id];
+        } else {
+          keep.push(it);
+        }
+      }
+      sceneData.items = keep;
+    }
+
+    function demoProjectToScreen(worldPos) {
+      core.camera.updateMatrixWorld();
+      const rect = canvas.getBoundingClientRect();
+      const v = new THREE.Vector3(worldPos[0], worldPos[1], worldPos[2]);
+      v.project(core.camera);
+      return {
+        x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+        y: rect.top + (-v.y * 0.5 + 0.5) * rect.height
+      };
+    }
+
+    function demoSetUiState(opts) {
+      if (!opts) return;
+      if (opts.tab) {
+        activeTab = opts.tab;
+        document.querySelectorAll('.dock-tab').forEach(function (tab) {
+          const isAct = tab.getAttribute('data-tab') === opts.tab;
+          tab.classList.toggle('active', isAct);
+          tab.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        });
+        document.querySelectorAll('.tool-tile[data-group]').forEach(function (tile) {
+          tile.classList.toggle('hidden', tile.getAttribute('data-group') !== opts.tab);
+        });
+      }
+      if (opts.mode) mode = opts.mode;
+      if (opts.tool) activeTool = opts.tool;
+      if (opts.color) {
+        activeColor = opts.color;
+        setColorPreviewHex(opts.color);
+        swatchGrid.querySelectorAll('.swatch-btn').forEach(function (el) {
+          el.classList.toggle('active', el.getAttribute('data-hex') === opts.color);
+        });
+      }
+      if (typeof opts.housePopoverOpen === 'boolean') {
+        housePopover.classList.toggle('open', opts.housePopoverOpen);
+        btnHouseStyle.classList.toggle('open', opts.housePopoverOpen);
+      }
+      if (typeof opts.colorPopoverOpen === 'boolean') {
+        colorPopover.classList.toggle('open', opts.colorPopoverOpen);
+      }
+      updateToolUI();
+    }
+
+    function demoFlashCamera() {
+      const flash = document.getElementById('flash-overlay');
+      if (!flash) return;
+      flash.style.opacity = '0.68';
+      setTimeout(function () { flash.style.opacity = '0'; }, 100);
+    }
+
     global.SandboxApp = {
       getState: function () { return sceneData; },
       applyHouseStyle: applyHouseStyle,
       runSurpriseMe: runSurpriseMe,
+      getDefaultCameraForStyle: getDefaultCameraForStyle,
       setCamera: function (st) { core.orbit.setState(st); },
       setEnvironment: function (theme, timeOfDay, snow) {
         core.applyEnvironment(theme, timeOfDay, snow);
         syncEnvironmentUI();
         storage.saveNow();
-      }
+      },
+      enterDemoMode: enterDemoMode,
+      exitDemoMode: exitDemoMode,
+      isDemoMode: function () { return isDemoMode; },
+      demoLoadBaseCottage: demoLoadBaseCottage,
+      demoRaycastRoof: demoRaycastRoof,
+      demoAddItem: demoAddItem,
+      demoUpdateItem: demoUpdateItem,
+      demoRemoveItemsByPrefix: demoRemoveItemsByPrefix,
+      demoSetEnvironment: function (theme, timeOfDay, snow) {
+        core.applyEnvironment(theme, timeOfDay, snow);
+        syncEnvironmentUI();
+      },
+      demoSetCamera: function (st) { core.orbit.setState(st); },
+      demoProjectToScreen: demoProjectToScreen,
+      demoSetUiState: demoSetUiState,
+      demoSetGhost: demoSetGhost,
+      demoClearGhost: clearGhost,
+      hasDemoGhost: function () { return Boolean(ghostGroup); },
+      getDemoGhostYaw: function () { return ghostItem ? ghostItem.rot[1] : null; },
+      demoFlashCamera: demoFlashCamera
     };
   }
 

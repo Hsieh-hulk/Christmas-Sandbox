@@ -8,10 +8,14 @@
   const STORAGE_KEY = 'christmas_sandbox_autosave_v1';
   const MAX_HISTORY = 60;
 
-  function createHistoryStorage(getSceneSnapshot, applySceneSnapshot, onStatusChange) {
+  function createHistoryStorage(getSceneSnapshot, applySceneSnapshot, onStatusChange, shouldAllowAutoSave) {
     let undoStack = [];
     let redoStack = [];
     let saveTimer = null;
+
+    function canSave() {
+      return typeof shouldAllowAutoSave === 'function' ? Boolean(shouldAllowAutoSave()) : true;
+    }
 
     function clone(obj) {
       return global.ChristmasSandboxSchema.deepClone(obj);
@@ -57,8 +61,10 @@
     }
 
     function saveNow() {
+      if (!canSave()) return false;
       try {
         const snap = getSceneSnapshot();
+        if (!snap) return false;
         const json = global.ChristmasSandboxSchema.serializeScene(snap);
         localStorage.setItem(STORAGE_KEY, json);
         return true;
@@ -69,6 +75,7 @@
     }
 
     function scheduleAutoSave() {
+      if (!canSave()) return;
       if (saveTimer) clearTimeout(saveTimer);
       saveTimer = setTimeout(function () {
         saveTimer = null;

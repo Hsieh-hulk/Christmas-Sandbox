@@ -19,8 +19,9 @@
       const group = new THREE.Group();
       const boxCol = new THREE.Color(item.color || '#c62828');
       const boxMat = new THREE.MeshStandardMaterial({ color: boxCol, roughness: 0.42, metalness: 0.05 });
-      // Contrast gold or festive ribbon
-      const ribHex = boxCol.getHex() === 0xd4a024 ? '#c62828' : '#f2c14e';
+      // Contrast gold or festive red ribbon (avoid low-contrast gold-on-yellow for #ffd166)
+      const boxHex = boxCol.getHex();
+      const ribHex = (boxHex === 0xd4a024 || boxHex === 0xffd166) ? '#c62828' : '#f2c14e';
       const ribMat = Textures.getOrnamentMaterial(ribHex, 'metallic');
 
       const w = 0.56, h = 0.46, d = 0.56;
