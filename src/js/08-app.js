@@ -47,6 +47,14 @@
     'yard-snowman': '雪人',
     'prop-gift': '禮物盒',
     'prop-lamp': '復古路燈',
+    'prop-reindeer': '馴鹿',
+    'prop-sleigh': '雪橇',
+    'prop-santa': '聖誕老人',
+    'prop-minipine': '小松樹',
+    'prop-fence': '積雪木柵欄',
+    'prop-wreath': '聖誕花圈',
+    'prop-stocking': '聖誕襪',
+    'prop-train': '蒸氣小火車',
     'icing-freehand': '糖霜'
   };
 
@@ -57,7 +65,38 @@
     'colorful': '繽紛',
     'frosty': '冰雪'
   };
-  const FIXED_COLOR_TOOLS = new Set(['yard-tree', 'candy-sprinkles', 'prop-lamp']);
+  const WALL_HANG_TOOLS = new Set(['prop-wreath', 'prop-stocking']);
+  const FIXED_COLOR_TOOLS = new Set([
+    'yard-tree',
+    'candy-sprinkles',
+    'prop-lamp',
+    'prop-reindeer',
+    'prop-santa',
+    'prop-minipine',
+    'prop-fence',
+    'prop-wreath'
+  ]);
+  const FIXED_TOOL_COLORS = {
+    'yard-tree': '#28a745',
+    'prop-lamp': '#24292f',
+    'prop-reindeer': '#8c532c',
+    'prop-santa': '#c92a2a',
+    'prop-minipine': '#1e5936',
+    'prop-fence': '#7c4c2b',
+    'prop-wreath': '#247342'
+  };
+  const PROP_SCALES = {
+    'prop-sleigh': 0.9,
+    'prop-train': 0.9,
+    'prop-santa': 0.9,
+    'prop-reindeer': 0.9,
+    'prop-gift': 1.0,
+    'prop-lamp': 1.0,
+    'prop-minipine': 1.0,
+    'prop-fence': 1.0
+  };
+  const FENCE_SPAN = 1.38;
+  const FENCE_SNAP_DIST = 0.65;
 
   function isGroundProp(tool) {
     return typeof tool === 'string' && (tool.startsWith('yard-') || tool.startsWith('prop-'));
@@ -82,10 +121,12 @@
 
     // Tool State
     let mode = 'place'; // 'place' | 'icing' | 'eraser'
+    let activeTab = 'decor'; // 'decor' | 'yard'
     let activeTool = 'candy-gumdrop';
     let activeCategory = 'candy';
     let activeColor = '#ef233c';
     let icingRadius = 0.042;
+    let previewYawOffset = 0;
 
     // Ghost Preview
     let ghostGroup = null;
@@ -320,18 +361,17 @@
 
     function computeCandidateAtPointer(ev, jitter) {
       getPointerNdc(ev);
+      const isWallHang = WALL_HANG_TOOLS.has(activeTool);
       const isYard = isGroundProp(activeTool);
       const isUprightCandy = activeTool === 'candy-cane' || activeTool === 'candy-lollipop';
 
-      let scaleVal = 1.0;
+      let scaleVal = PROP_SCALES[activeTool] || 1.0;
       if (activeTool === 'candy-pearl') scaleVal = 1.25;
       if (activeTool === 'candy-gumdrop') scaleVal = 1.15;
       if (activeTool === 'candy-peppermint') scaleVal = 1.08;
-      if (jitter) scaleVal *= (0.93 + Math.random() * 0.16);
+      if (jitter && !isYard) scaleVal *= (0.93 + Math.random() * 0.16);
 
-      let itemColor = activeColor;
-      if (activeTool === 'yard-tree') itemColor = '#28a745';
-      else if (activeTool === 'prop-lamp') itemColor = '#24292f';
+      const itemColor = FIXED_TOOL_COLORS[activeTool] || activeColor;
 
       const cand = {
         id: '__ghost__',
@@ -345,6 +385,31 @@
         material: 'glossy',
         params: {}
       };
+
+      // Wall-hanging props (wreath, stocking): attach flush to walls/doors, else stand upright on snow
+      if (isWallHang) {
+        const wallHit = raycastItems(function (it) {
+          return it.category === 'house' || it.category === 'opening';
+        });
+        if (wallHit && Math.abs(wallHit.normal.y) < 0.55) {
+          cand.parentId = wallHit.itemId;
+          cand.pos = [
+            wallHit.point.x + wallHit.normal.x * 0.01,
+            wallHit.point.y,
+            wallHit.point.z + wallHit.normal.z * 0.01
+          ];
+          cand.rot = [0, Math.atan2(wallHit.normal.x, wallHit.normal.z), 0];
+          cand.scale = [1, 1, 1];
+          return { cand: cand, onSurface: true };
+        }
+        const gp = raycastGround();
+        if (!gp) return null;
+        cand.pos = [gp.x, activeTool === 'prop-wreath' ? 0.30 : 0.24, gp.z];
+        const camYaw = Math.atan2(core.camera.position.x - gp.x, core.camera.position.z - gp.z);
+        cand.rot = [0, camYaw + previewYawOffset, 0];
+        cand.scale = [1, 1, 1];
+        return { cand: cand, onSurface: true };
+      }
 
       if (isYard) {
         // Gingerbread man can either stand on snow OR hug a house wall!
@@ -361,9 +426,38 @@
         const gp = raycastGround();
         if (!gp) return null;
         cand.pos = [gp.x, 0, gp.z];
-        // Face gently toward camera so snowman/gingerbread smiles at you!
+        // Face gently toward camera so props greet the viewer!
         const camYaw = Math.atan2(core.camera.position.x - gp.x, core.camera.position.z - gp.z);
-        cand.rot = [0, camYaw + (jitter ? (Math.random() - 0.5) * 0.3 : 0), 0];
+        cand.rot = [0, camYaw + (jitter ? (Math.random() - 0.5) * 0.3 : 0) + previewYawOffset, 0];
+
+        // Fence endpoint snapping along local X axis (±1.38)
+        if (activeTool === 'prop-fence') {
+          let bestDist = FENCE_SNAP_DIST;
+          let snapPos = null;
+          let snapYaw = null;
+          for (let i = 0; i < sceneData.items.length; i++) {
+            const it = sceneData.items[i];
+            if (it.type !== 'prop-fence') continue;
+            const fyaw = it.rot[1] || 0;
+            const dx = Math.cos(fyaw) * FENCE_SPAN;
+            const dz = -Math.sin(fyaw) * FENCE_SPAN;
+            for (let s = -1; s <= 1; s += 2) {
+              const ex = it.pos[0] + dx * s;
+              const ez = it.pos[2] + dz * s;
+              if (Math.hypot(ex, ez) > Collision.GROUND_RADIUS) continue;
+              const d = Math.hypot(gp.x - ex, gp.z - ez);
+              if (d < bestDist) {
+                bestDist = d;
+                snapPos = [ex, 0, ez];
+                snapYaw = fyaw + previewYawOffset;
+              }
+            }
+          }
+          if (snapPos) {
+            cand.pos = snapPos;
+            cand.rot = [0, snapYaw, 0];
+          }
+        }
         return { cand: cand, onSurface: true };
       }
 
@@ -418,8 +512,8 @@
       const distR = Math.hypot(cand.pos[0], cand.pos[2]);
       let valid = distR <= Collision.GROUND_RADIUS;
 
-      // Only run solid overlap check for big yard props on snow; candies can be layered playfully!
-      if (valid && isGroundProp(activeTool)) {
+      // Only run solid overlap check for big yard props on snow; wall-attached props & candies can attach cleanly!
+      if (valid && isGroundProp(activeTool) && !cand.parentId) {
         const chk = Collision.checkPlacement(cand, sceneData.items, null);
         if (chk.collides) valid = false;
       }
@@ -699,7 +793,7 @@
             showToast('請放在雪地或薑餅屋上喔！');
             return;
           }
-          if (isGroundProp(activeTool)) {
+          if (isGroundProp(activeTool) && !cand.parentId) {
             const chk = Collision.checkPlacement(cand, sceneData.items, null);
             if (chk.collides) {
               showToast('這裡已經有物件了，換個空位試試！');
@@ -831,12 +925,18 @@
       // 2. Place cute yard companions cleanly on the snow island (clear of walls & bottom dock!)
       const minR = currentHouseStyle === 'empty' ? 0.5 : 2.65;
       const maxR = 3.85;
+      const centerpiece = pick([
+        { type: 'prop-reindeer', cat: 'prop', count: 1 },
+        { type: 'prop-santa', cat: 'prop', count: 1 },
+        { type: 'prop-train', cat: 'prop', count: 1 }
+      ]);
       const yardPlan = [
         { type: 'yard-tree', cat: 'prop', count: 2 },
         { type: 'yard-snowman', cat: 'prop', count: 2 },
         { type: 'yard-gingerbread', cat: 'prop', count: 1 },
         { type: 'prop-gift', cat: 'prop', count: 1 },
         { type: 'prop-lamp', cat: 'prop', count: 1 },
+        centerpiece,
         { type: 'candy-cane', cat: 'candy', count: 2 },
         { type: 'candy-lollipop', cat: 'candy', count: 2 }
       ];
@@ -849,23 +949,22 @@
             const r = minR + Math.random() * (maxR - minR);
             const px = Math.cos(ang) * r;
             const pz = Math.sin(ang) * r;
-            // Keep clear of house footprint, back-left blind spot, walkway & bottom dock shadow zone
+            // Keep clear of house footprint, back-left & left-eave blind spots, walkway & bottom dock shadow zone
             if (currentHouseStyle !== 'empty') {
               if (Math.abs(px) < 2.05 && Math.abs(pz) < 1.85) continue;
               if (Math.abs(px) < 0.95 && pz > 0.8 && pz < 3.2) continue;
               if (pz > 2.65) continue;
               if (pz <= -1.35 && Math.abs(px) <= 2.35) continue;
+              if (px < -1.55 && pz < 0.35) continue;
             }
 
             const sc = spec.type === 'yard-tree'
               ? (0.78 + Math.random() * 0.24)
-              : (spec.type === 'prop-lamp' ? 0.92 : (spec.type.startsWith('candy-') ? (1.15 + Math.random() * 0.25) : (0.82 + Math.random() * 0.16)));
+              : (spec.type === 'prop-lamp' ? 0.92 : (PROP_SCALES[spec.type] || (spec.type.startsWith('candy-') ? (1.15 + Math.random() * 0.25) : (0.82 + Math.random() * 0.16))));
             const yaw = spec.type === 'candy-cane'
               ? 0.25 + (Math.random() - 0.5) * 0.8
               : Math.atan2(px, pz) + (Math.random() - 0.5) * 0.4;
-            let propColor = pick(festiveColors);
-            if (spec.type === 'yard-tree') propColor = '#229c46';
-            else if (spec.type === 'prop-lamp') propColor = '#24292f';
+            const propColor = FIXED_TOOL_COLORS[spec.type] || pick(festiveColors);
             const cand = {
               id: Schema.generateId(spec.cat),
               category: spec.cat,
@@ -979,8 +1078,38 @@
       mode = 'place';
       activeTool = tool;
       activeCategory = cat;
+      previewYawOffset = 0;
       updateToolUI();
     }
+
+    function setActiveTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll('.dock-tab').forEach(function (tab) {
+        const isAct = tab.getAttribute('data-tab') === tabId;
+        tab.classList.toggle('active', isAct);
+        tab.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+      let firstTileInTab = null;
+      let activeInTab = false;
+      document.querySelectorAll('.tool-tile[data-group]').forEach(function (tile) {
+        const show = tile.getAttribute('data-group') === tabId;
+        tile.classList.toggle('hidden', !show);
+        if (show) {
+          if (!firstTileInTab) firstTileInTab = tile;
+          if (tile.getAttribute('data-tool') === activeTool) activeInTab = true;
+        }
+      });
+      if (mode === 'place' && !activeInTab && firstTileInTab) {
+        selectDecorationTool(firstTileInTab.getAttribute('data-tool'), firstTileInTab.getAttribute('data-cat'));
+      }
+    }
+
+    document.querySelectorAll('.dock-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        closeAllPopovers();
+        setActiveTab(tab.getAttribute('data-tab'));
+      });
+    });
 
     // Build Color Swatch Popover
     const swatchGrid = document.getElementById('swatch-grid');
@@ -1190,14 +1319,22 @@
     // Keyboard Shortcuts
     window.addEventListener('keydown', function (ev) {
       if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) return;
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
+      const key = ev.key.toLowerCase();
+      if ((ev.ctrlKey || ev.metaKey) && key === 'z' && !ev.shiftKey) {
         ev.preventDefault();
         if (storage.undo()) showToast('↩️ 已復原');
-      } else if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) {
+      } else if ((ev.ctrlKey || ev.metaKey) && (key === 'y' || (key === 'z' && ev.shiftKey))) {
         ev.preventDefault();
         if (storage.redo()) showToast('↪️ 已重做');
       } else if (ev.key === 'Escape') {
         closeAllPopovers();
+      } else if (!ev.ctrlKey && !ev.metaKey && mode === 'place' && (key === 'q' || key === 'e' || key === 'r')) {
+        const delta = key === 'q' ? -Math.PI / 12 : (key === 'e' ? Math.PI / 12 : Math.PI / 4);
+        previewYawOffset += delta;
+        if (ghostGroup && ghostItem) {
+          ghostItem.rot[1] += delta;
+          ghostGroup.rotation.y = ghostItem.rot[1];
+        }
       }
     });
 
