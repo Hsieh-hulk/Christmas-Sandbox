@@ -935,6 +935,47 @@
       50% { box-shadow: 0 0 0 4.5px rgba(229, 57, 70, 0.94), 0 0 14px rgba(229, 57, 70, 0.50); }
     }
 
+    /* First-Visit Welcome Choice Modal */
+    #tour-welcome {
+      position: fixed;
+      inset: 0;
+      z-index: 57;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(18, 28, 48, 0.18);
+      backdrop-filter: blur(1.5px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.32s ease;
+    }
+    #tour-welcome.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #tour-welcome .tour-finale-card {
+      transform: translateY(12px) scale(0.96);
+      transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+    }
+    #tour-welcome.show .tour-finale-card {
+      transform: translateY(0) scale(1);
+    }
+    .tour-welcome-note {
+      margin: 14px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .tour-welcome-actions {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
     /* Warm Closing Finale Card */
     #tour-finale {
       position: fixed;
@@ -1578,7 +1619,21 @@
 
   <a class="site-credit" href="https://www.flaticon.com/free-icon/santa-gift_17110248" target="_blank" rel="noopener noreferrer" title="Santa gift icons created by Bahu Icons - Flaticon">圖示來源：Bahu Icons / Flaticon</a>
 
-  <!-- 30-Second Guided Onboarding Tour -->
+  <!-- First-Visit Welcome Choice Modal -->
+  <div id="tour-welcome" role="dialog" aria-modal="true" aria-labelledby="tour-welcome-title">
+    <div class="tour-finale-card">
+      <img class="tour-finale-icon" src="/*__FAVICON_DATA_URI__*/" alt="薑餅屋聖誕工坊圖示">
+      <h2 id="tour-welcome-title" class="tour-finale-title">歡迎來到薑餅屋聖誕工坊</h2>
+      <p class="tour-finale-sub">第一次來這裡嗎？可以先看 1 分鐘操作導覽快速上手，<br>也可以直接開始自由創作。</p>
+      <div class="tour-welcome-actions">
+        <button id="tour-welcome-watch" class="tour-btn-primary" type="button">觀看 1 分鐘導覽</button>
+        <button id="tour-welcome-start" class="tour-btn-secondary" type="button">直接開始創作</button>
+      </div>
+      <p class="tour-welcome-note">之後隨時可點右上角「▶」重新觀看導覽</p>
+    </div>
+  </div>
+
+  <!-- 1-Minute Guided Onboarding Tour -->
   <div id="tour-overlay" class="hidden" aria-live="polite">
     <div id="tour-hud">
       <div class="tour-caption-row">

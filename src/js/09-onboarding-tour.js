@@ -156,6 +156,9 @@
     const replayBtn = document.getElementById('tour-replay-btn');
     const helpReplayBtn = document.getElementById('btn-replay-tour');
     const topTourBtn = document.getElementById('btn-tour-play');
+    const welcomeEl = document.getElementById('tour-welcome');
+    const welcomeWatchBtn = document.getElementById('tour-welcome-watch');
+    const welcomeStartBtn = document.getElementById('tour-welcome-start');
 
     if (!overlay || !progressTrack || !cursorEl || !finaleEl) return;
 
@@ -172,6 +175,7 @@
     // Runtime state
     let running = false;
     let paused = false;
+    let welcomeOpen = false;
     let scrubbing = false;
     let wasPlayingBeforeScrub = false;
     let restoreOnExit = false;
@@ -983,7 +987,38 @@
       if (!scrubbing) updateHoverUI(0, false);
     });
 
+    function openWelcomePrompt() {
+      if (!welcomeEl) return;
+      welcomeOpen = true;
+      safeStorageSet(INTRO_SEEN_KEY, '1');
+      welcomeEl.classList.add('show');
+    }
+
+    function closeWelcomePrompt() {
+      if (!welcomeEl) return;
+      welcomeOpen = false;
+      welcomeEl.classList.remove('show');
+    }
+
+    if (welcomeWatchBtn) {
+      welcomeWatchBtn.addEventListener('click', function () {
+        closeWelcomePrompt();
+        startTour({ restoreOnExit: false });
+      });
+    }
+
+    if (welcomeStartBtn) {
+      welcomeStartBtn.addEventListener('click', function () {
+        closeWelcomePrompt();
+      });
+    }
+
     window.addEventListener('keydown', function (ev) {
+      if (welcomeOpen && ev.key === 'Escape') {
+        ev.preventDefault();
+        closeWelcomePrompt();
+        return;
+      }
       if (!running) return;
       if (ev.key === 'Escape') {
         ev.preventDefault();
@@ -1001,6 +1036,9 @@
       seek: seekTo,
       pause: function () { paused = true; updateHud(currentTime); },
       resume: function () { paused = false; lastFrameMs = 0; updateHud(currentTime); },
+      isWelcomeOpen: function () { return welcomeOpen; },
+      openWelcome: openWelcomePrompt,
+      closeWelcome: closeWelcomePrompt,
       getState: function () {
         return {
           running: running,
@@ -1013,9 +1051,10 @@
       }
     };
 
-    // Auto-start rules:
+    // First-visit & query rules:
     // 1. ?tour=1 forces one-shot playback and strips query param so reloading won't replay
-    // 2. First visit (no intro seen flag AND no autosaved scene) starts fresh tutorial
+    // 2. First visit (no intro seen flag AND no autosaved scene) shows a friendly choice modal
+    //    (Watch 1-minute guide OR start creating immediately) — never forces auto-play
     const params = new URLSearchParams(window.location.search);
     const forceTour = params.get('tour') === '1';
     const hasSeenIntro = Boolean(safeStorageGet(INTRO_SEEN_KEY));
@@ -1032,7 +1071,7 @@
         // Ignore history API restrictions on offline file:// URLs
       }
     } else if (!hasSeenIntro && !hasAutosave) {
-      startTour({ restoreOnExit: false });
+      openWelcomePrompt();
     }
   }
 
